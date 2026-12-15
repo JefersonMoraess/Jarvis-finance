@@ -10,6 +10,8 @@
     "build": "node scripts/build.mjs"
   },
   "dependencies": {
-    "pdfjs-dist": "5.4.624"
+    "@tesseract.js-data/por": "1.0.0",
+    "pdfjs-dist": "5.4.624",
+    "tesseract.js": "7.0.0"
   }
 }

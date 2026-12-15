@@ -1,16 +1,78 @@
 import { financialInsights, learnCategory } from './analysis.mjs';
+import { readImageText } from './ocr.mjs';
 
-const U='https://rcuscivxnvdjypxevtnm.supabase.co',K='sb_publishable_GtVROiHZK366GI7lVhziXw_jIYaf-5X',E=x=>document.getElementById(x),money=x=>Number(x).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),today=()=>{let d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};let s,f,rows=[],cats=[],liveForecasts=null;const status=x=>E('status').textContent=x;async function req(p,m='GET',b){let h={apikey:K};if(s)h.Authorization='Bearer '+s.access_token;if(b!==undefined)h['Content-Type']='application/json';if(m==='POST'&&p.startsWith('/rest'))h.Prefer='return=representation';let r=await fetch(U+p,{method:m,headers:h,body:b===undefined?undefined:JSON.stringify(b)}),t=await r.text(),d=t?JSON.parse(t):null;if(!r.ok)throw Error(d?.message||d?.msg||d?.error_description||r.status);return d}const db=(t,m='GET',b,q='')=>req('/rest/v1/jarvis_'+t+(q?'?'+q:''),m,b);function show(p){for(let x of ['home','add','cards','import','plan','insights'])E(x).hidden=x!==p;document.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-current', b.dataset.page===p?'page':'false'))}document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>show(b.dataset.page));function list(id,a,fn){E(id).replaceChildren();for(let x of a){let p=document.createElement('p');p.textContent=fn(x);E(id).append(p)}if(!a.length)E(id).textContent='Nenhum registro.'}async function load(){let q='family_id=eq.'+f.id;[rows,cats]=await Promise.all([db('transactions','GET',undefined,q+'&order=happened_on.desc&limit=1000'),db('categories','GET',undefined,q)]);let c=E('category');c.replaceChildren(new Option('Outros',''));cats.forEach(x=>c.add(new Option(x.name,x.id)));let cards=await db('cards','GET',undefined,q),inv=await db('invoices','GET',undefined,q);let ic=E('importcard'),previous=ic.value;ic.replaceChildren(new Option('Selecione o cartão',''));cards.forEach(x=>ic.add(new Option(x.name+' '+(x.last_four||''),x.id)));ic.value=previous;list('cardlist',cards,x=>x.name+' · '+(x.institution||'')+' · '+(x.last_four||'')+' · vence dia '+(x.due_day||'—'));list('invoices',inv,x=>x.period_month+' · '+(cards.find(c=>c.id===x.card_id)?.name||'Cartão')+' · Informado: '+money(x.stated_total||0)+' · Registrado: '+money(rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0))+' · Diferença: '+money(Number(x.stated_total||0)-rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0)));render();await planning();renderInsights()}function render(){let a=rows.filter(x=>(x.period_month||x.happened_on).slice(0,7)===E('month').value),i=a.filter(x=>x.kind==='income').reduce((v,x)=>v+Number(x.amount),0),d=a.filter(x=>x.kind==='expense').reduce((v,x)=>v+Number(x.amount),0);E('balance').textContent=money(i-d);E('income').textContent=money(i);E('expense').textContent=money(d);list('history',a,x=>x.happened_on+' · '+x.description+' · '+money(x.amount))}E('month').onchange=()=>{render();renderInsights()};E('login').onsubmit=async e=>{e.preventDefault();try{s=await req('/auth/v1/token?grant_type=password','POST',{email:E('email').value,password:E('pw').value});let a=await db('families','GET',undefined,'select=id,name&limit=2');if(a.length!==1)throw Error('Área familiar não configurada ou ambígua. Use a versão anterior para configurar o acesso.');f=a[0];await load();E('auth').hidden=true;E('app').hidden=false;E('pw').value='';status('');show('home');syncSheets();}catch{ s=null;status('Não foi possível entrar. Confira seu e-mail, sua senha e o acesso à família.');}};E('logout').onclick=async()=>{try{await req('/auth/v1/logout?scope=local','POST')}finally{location.replace('/')}};function form(id,fn){E(id).onsubmit=async e=>{e.preventDefault();try{await fn();e.target.reset();E('date').value=today();await load();status('Registro salvo.')}catch(x){status(x.message)}}}form('tx',()=>db('transactions','POST',{family_id:f.id,happened_on:E('date').value,description:E('desc').value,kind:E('kind').value,amount:Number(E('amount').value),category_id:E('category').value||null,created_by:s.user.id}));form('cat',()=>db('categories','POST',{family_id:f.id,name:E('catname').value,kind:'both'}));form('card',()=>db('cards','POST',{family_id:f.id,name:E('cardname').value,institution:E('bank').value,last_four:E('last').value||null,due_day:Number(E('due').value)||null}));E('date').value=today();E('month').value=today().slice(0,7);let objectUrl;E('file').onchange=()=>{if(objectUrl)URL.revokeObjectURL(objectUrl);let x=E('file').files[0];E('filename').textContent=x?x.name:'';E('preview').hidden=!x?.type.startsWith('image/');if(!E('preview').hidden){objectUrl=URL.createObjectURL(x);E('preview').src=objectUrl}};for(let id of ['budget','price','parts'])E(id).oninput=()=>{let p=Number(E('price').value)/Math.max(1,Math.floor(Number(E('parts').value)||1));E('simulation').textContent='Parcela: '+money(p)+' · Restante: '+money(Number(E('budget').value)-p)};
-E('extract').onclick=async()=>{const file=E('file').files[0],b=E('extract'),out=E('extracted'),st=E('ocrstatus');if(!file){st.textContent='Selecione um documento.';return}if(file.size>15*1024*1024){st.textContent='Limite de 15 MB.';return}b.disabled=true;out.value='';try{st.textContent='Carregando leitor local...';if(file.type==='application/pdf'){const pdf=await import('/preview/vendor/pdf.mjs');pdf.GlobalWorkerOptions.workerSrc='/preview/vendor/pdf.worker.mjs';const doc=await pdf.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,useWasm:false,disableFontFace:true}).promise;try{if(doc.numPages>30)throw Error('Limite de 30 páginas.');for(let n=1;n<=doc.numPages;n++){st.textContent='Lendo página '+n;const page=await doc.getPage(n),t=await page.getTextContent();out.value+=t.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('')+'\n';}if(!out.value.trim())throw Error('PDF digitalizado sem texto. Envie as páginas como imagens.');}finally{await doc.destroy()}}else if(file.type.startsWith('image/')){if (!('TextDetector' in window)) throw Error('Leitura de imagem indisponível neste navegador. Cole o texto da fatura para revisar.');
-const bitmap = await createImageBitmap(file);
-try {
-  const blocks = await new window.TextDetector().detect(bitmap);
-  out.value = blocks.map(block => block.rawValue).join('\n');
-  if (!out.value.trim()) throw Error('Nenhum texto identificado na imagem.');
-} finally {
-  bitmap.close();
-}}else throw Error('Formato não suportado.');st.textContent='Confira o texto extraído. Nenhum lançamento foi salvo.'}catch(e){st.textContent='Falha na leitura: '+e.message}finally{b.disabled=false}};
-let candidates=[];E('competence').value=today().slice(0,7);E('parse').onclick=()=>{candidates=[];E('review').replaceChildren();let month=E('competence').value;if(!month){E('reviewstatus').textContent='Informe a competência.';return}for(let line of E('extracted').value.split(/\r?\n/)){let m=line.trim().match(/^(\d{2})[\/.-](\d{2})(?:[\/.-](\d{4}))?\s+(.+?)\s+(?:R\$\s*)?([\d.]+,\d{2})$/);if(!m||/pagamento|estorno|crédito|saldo|total|reembolso/i.test(m[4]))continue;let y=m[3]||month.slice(0,4);if(!m[3]&&Number(m[2])>Number(month.slice(5)))y=String(Number(y)-1);let date=y+'-'+m[2]+'-'+m[1],dt=new Date(date+'T12:00:00');if(isNaN(dt)||dt.toISOString().slice(0,10)!==date)continue;let amount=Number(m[5].replace(/\./g,'').replace(',','.'));if(!(amount>0))continue;let p=m[4].match(/\b(\d{1,2})\s*\/\s*(\d{1,2})\b/);let box=document.createElement('section'),check=document.createElement('input');check.type='checkbox';let label=document.createElement('label');label.textContent='Selecionar despesa';label.prepend(check);box.append(label);function field(type,value){let el=document.createElement('input');el.type=type;el.value=value;box.append(el);return el}let d=field('date',date),desc=field('text',m[4]),v=field('number',amount);v.min='.01';v.step='.01';let cat=document.createElement('select');cat.add(new Option('Outros',''));cats.filter(x=>x.kind!=='income').forEach(x=>cat.add(new Option(x.name,x.id)));let suggestion=suggestCategory(m[4]);let match=cats.find(x=>x.kind!=='income'&&x.name.toLowerCase()===suggestion.toLowerCase());if(match)cat.value=match.id;box.append(cat);let hint=document.createElement('small');hint.textContent='Categoria sugerida: '+suggestion+(match?'':' (cadastre a categoria para utilizá-la)');box.append(hint);let note=document.createElement('small');note.textContent=p?'Parcela sugerida: '+p[0]+' (confira na descrição)':'Sem parcela identificada';box.append(note);E('review').append(box);candidates.push({check,d,desc,v,cat,box})}E('approve').hidden=!candidates.length;E('reviewstatus').textContent=candidates.length+' sugestões. Confira datas, valores e total da fatura; linhas não reconhecidas precisam de lançamento manual.'};E('approve').onclick=async()=>{let b=E('approve');b.disabled=true;let saved=0,skipped=0;try{let card=E('importcard').value,period=E('competence').value+'-01',total=E('invoicetotal').value;if(!card||!total||!E('competence').value||!candidates.some(x=>x.check.checked))throw Error('Selecione cartão, competência, total e despesas.');let invoices=await db('invoices','GET',undefined,'family_id=eq.'+f.id+'&card_id=eq.'+card+'&period_month=eq.'+period);let invoice=invoices[0];if(invoice&&Number(invoice.stated_total)!==Number(total))throw Error('Já existe fatura com total diferente. Confira antes de importar.');if(!invoice){await db('invoices','POST',{family_id:f.id,card_id:card,period_month:period,stated_total:Number(total),due_date:E('invoicedue').value||null,payment_status:'open',source:'manual review'});invoice=(await db('invoices','GET',undefined,'family_id=eq.'+f.id+'&card_id=eq.'+card+'&period_month=eq.'+period))[0]}if(!invoice)throw Error('Fatura não encontrada.');for(let c of candidates.filter(x=>x.check.checked)){let date=c.d.value,description=c.desc.value.trim(),amount=Number(c.v.value);if(!date||!description||!(amount>0))throw Error('Revise os campos selecionados.');let q='family_id=eq.'+f.id+'&invoice_id=eq.'+invoice.id+'&happened_on=eq.'+date+'&kind=eq.expense&amount=eq.'+amount+'&description=eq.'+encodeURIComponent('"'+description.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"');let existing=await db('transactions','GET',undefined,q);if(existing.length){skipped++;c.check.checked=false;continue}await db('transactions','POST',{family_id:f.id,happened_on:date,description,kind:'expense',amount,category_id:c.cat.value||null,period_month:period,card_id:card,invoice_id:invoice.id,...parcel(description),created_by:s.user.id});saved++;c.check.checked=false;c.box.classList.add('reviewed')}await load();E('reviewstatus').textContent=saved+' despesas salvas; '+skipped+' possíveis duplicidades ignoradas.'}catch(e){E('reviewstatus').textContent=saved+' salvas antes da falha: '+e.message}finally{b.disabled=false}};
+const U='https://rcuscivxnvdjypxevtnm.supabase.co',K='sb_publishable_GtVROiHZK366GI7lVhziXw_jIYaf-5X',E=x=>document.getElementById(x),money=x=>Number(x).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),today=()=>{let d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};let s,f,rows=[],cats=[],liveForecasts=null;const status=(message,isError=false)=>feedback('status',message,isError);async function req(p,m='GET',b){let h={apikey:K};if(s)h.Authorization='Bearer '+s.access_token;if(b!==undefined)h['Content-Type']='application/json';if(m==='POST'&&p.startsWith('/rest'))h.Prefer='return=representation';let r=await fetch(U+p,{method:m,headers:h,body:b===undefined?undefined:JSON.stringify(b)}),t=await r.text(),d=t?JSON.parse(t):null;if(!r.ok)throw Error(d?.message||d?.msg||d?.error_description||r.status);return d}const db=(t,m='GET',b,q='')=>req('/rest/v1/jarvis_'+t+(q?'?'+q:''),m,b);function show(p){for(let x of ['home','add','cards','import','plan','insights'])E(x).hidden=x!==p;document.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-current', b.dataset.page===p?'page':'false'))}document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>show(b.dataset.page));function list(id,a,fn){E(id).replaceChildren();for(let x of a){let p=document.createElement('p');p.textContent=fn(x);E(id).append(p)}if(!a.length)E(id).textContent='Nenhum registro.'}async function load(){let q='family_id=eq.'+f.id;[rows,cats]=await Promise.all([db('transactions','GET',undefined,q+'&order=happened_on.desc&limit=1000'),db('categories','GET',undefined,q)]);let c=E('category');c.replaceChildren(new Option('Outros',''));cats.forEach(x=>c.add(new Option(x.name,x.id)));let cards=await db('cards','GET',undefined,q),inv=await db('invoices','GET',undefined,q);let ic=E('importcard'),previous=ic.value;ic.replaceChildren(new Option('Selecione o cartão',''));cards.forEach(x=>ic.add(new Option(x.name+' '+(x.last_four||''),x.id)));ic.value=previous;list('cardlist',cards,x=>x.name+' · '+(x.institution||'')+' · '+(x.last_four||'')+' · vence dia '+(x.due_day||'—'));list('invoices',inv,x=>x.period_month+' · '+(cards.find(c=>c.id===x.card_id)?.name||'Cartão')+' · Informado: '+money(x.stated_total||0)+' · Registrado: '+money(rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0))+' · Diferença: '+money(Number(x.stated_total||0)-rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0)));render();await planning();renderInsights()}function render(){let a=rows.filter(x=>(x.period_month||x.happened_on).slice(0,7)===E('month').value),i=a.filter(x=>x.kind==='income').reduce((v,x)=>v+Number(x.amount),0),d=a.filter(x=>x.kind==='expense').reduce((v,x)=>v+Number(x.amount),0);E('balance').textContent=money(i-d);E('income').textContent=money(i);E('expense').textContent=money(d);list('history',a,x=>x.happened_on+' · '+x.description+' · '+money(x.amount))}E('month').onchange=()=>{render();renderInsights()};E('login').onsubmit=async e=>{e.preventDefault();try{s=await req('/auth/v1/token?grant_type=password','POST',{email:E('email').value,password:E('pw').value});let a=await db('families','GET',undefined,'select=id,name&limit=2');if(a.length!==1)throw Error('Área familiar não configurada ou ambígua. Use a versão anterior para configurar o acesso.');f=a[0];await load();E('auth').hidden=true;E('app').hidden=false;E('pw').value='';status('');show('home');syncSheets();}catch{ s=null;status('Não foi possível entrar. Confira seu e-mail, sua senha e o acesso à família.', true);}};E('logout').onclick=async()=>{try{await req('/auth/v1/logout?scope=local','POST')}finally{location.replace('/')}};function form(id,fn){E(id).onsubmit=async e=>{e.preventDefault();try{await fn();e.target.reset();E('date').value=today();await load();status('Registro salvo.')}catch(x){status(x.message, true)}}}form('tx',()=>db('transactions','POST',{family_id:f.id,happened_on:E('date').value,description:E('desc').value,kind:E('kind').value,amount:Number(E('amount').value),category_id:E('category').value||null,created_by:s.user.id}));form('cat',()=>db('categories','POST',{family_id:f.id,name:E('catname').value,kind:'both'}));form('card',()=>db('cards','POST',{family_id:f.id,name:E('cardname').value,institution:E('bank').value,last_four:E('last').value||null,due_day:Number(E('due').value)||null}));E('date').value=today();E('month').value=today().slice(0,7);let objectUrl;E('file').onchange=()=>{if(objectUrl)URL.revokeObjectURL(objectUrl);let x=E('file').files[0];E('filename').textContent=x?x.name:'';feedback('ocrstatus', '');E('preview').hidden=!x?.type.startsWith('image/');if(!E('preview').hidden){objectUrl=URL.createObjectURL(x);E('preview').src=objectUrl}};for(let id of ['budget','price','parts'])E(id).oninput=()=>{let p=Number(E('price').value)/Math.max(1,Math.floor(Number(E('parts').value)||1));E('simulation').textContent='Parcela: '+money(p)+' · Restante: '+money(Number(E('budget').value)-p)};
+function feedback(id, message, isError = false) {
+  const element = E(id);
+  element.classList.toggle('feedback-error', isError);
+  element.textContent = message;
+}
+
+async function readPdfText(file) {
+  const pdf = await import('/preview/vendor/pdf.mjs');
+  pdf.GlobalWorkerOptions.workerSrc = '/preview/vendor/pdf.worker.mjs';
+  const doc = await pdf.getDocument({
+    data: new Uint8Array(await file.arrayBuffer()),
+    isEvalSupported: false,
+    useWasm: false,
+    disableFontFace: true,
+  }).promise;
+  try {
+    if (doc.numPages > 30) throw new Error('O PDF deve ter no máximo 30 páginas.');
+    const pages = [];
+    for (let number = 1; number <= doc.numPages; number++) {
+      feedback('ocrstatus', 'Lendo página ' + number + '…');
+      const page = await doc.getPage(number);
+      const text = await page.getTextContent();
+      pages.push(text.items.map(item => item.str + (item.hasEOL ? '\n' : ' ')).join(''));
+    }
+    const text = pages.join('\n').trim();
+    if (!text) throw new Error('PDF sem texto selecionável. Envie as páginas como imagens.');
+    return text;
+  } finally {
+    await doc.destroy();
+  }
+}
+
+E('extract').onclick = async () => {
+  const input = E('file');
+  const file = input.files[0];
+  if (!file) return feedback('ocrstatus', 'Escolha uma foto, um print ou um PDF.', true);
+  if (file.size > 15 * 1024 * 1024) return feedback('ocrstatus', 'O arquivo deve ter até 15 MB.', true);
+
+  const button = E('extract');
+  button.disabled = true;
+  input.disabled = true;
+  feedback('ocrstatus', 'Carregando leitor no aparelho…');
+  try {
+    let text;
+    if (file.type === 'application/pdf') {
+      text = await readPdfText(file);
+    } else if (file.type.startsWith('image/')) {
+      try {
+        text = await readImageText(file, progress => feedback('ocrstatus', 'Lendo imagem… ' + progress + '%'));
+      } catch {
+        throw new Error('Confira se a imagem abre na galeria e tente novamente com um JPG ou PNG.');
+      }
+      if (!text) throw new Error('Nenhum texto foi encontrado. Tente um print mais nítido ou cole o texto abaixo.');
+    } else {
+      throw new Error('Use uma imagem ou um PDF.');
+    }
+    E('extracted').value = text;
+    candidates = [];
+    E('review').replaceChildren();
+    E('approve').hidden = true;
+    feedback('reviewstatus', '');
+    feedback('ocrstatus', 'Texto extraído. Confira os dados antes de continuar.');
+  } catch (error) {
+    feedback('ocrstatus', 'Falha na leitura. ' + error.message, true);
+  } finally {
+    button.disabled = false;
+    input.disabled = false;
+  }
+};
+
+let candidates=[];E('competence').value=today().slice(0,7);E('parse').onclick=()=>{candidates=[];E('review').replaceChildren();let month=E('competence').value;if(!month){feedback('reviewstatus', 'Informe a competência.', true);E('approve').hidden=true;return}for(let line of E('extracted').value.split(/\r?\n/)){let m=line.trim().match(/^(\d{2})[\/.-](\d{2})(?:[\/.-](\d{4}))?\s+(.+?)\s+(?:R\$\s*)?([\d.]+,\d{2})$/);if(!m||/pagamento|estorno|crédito|saldo|total|reembolso/i.test(m[4]))continue;let y=m[3]||month.slice(0,4);if(!m[3]&&Number(m[2])>Number(month.slice(5)))y=String(Number(y)-1);let date=y+'-'+m[2]+'-'+m[1],dt=new Date(date+'T12:00:00');if(isNaN(dt)||dt.toISOString().slice(0,10)!==date)continue;let amount=Number(m[5].replace(/\./g,'').replace(',','.'));if(!(amount>0))continue;let p=m[4].match(/\b(\d{1,2})\s*\/\s*(\d{1,2})\b/);let box=document.createElement('section'),check=document.createElement('input');check.type='checkbox';let label=document.createElement('label');label.textContent='Selecionar despesa';label.prepend(check);box.append(label);function field(type,value){let el=document.createElement('input');el.type=type;el.value=value;box.append(el);return el}let d=field('date',date),desc=field('text',m[4]),v=field('number',amount);v.min='.01';v.step='.01';let cat=document.createElement('select');cat.add(new Option('Outros',''));cats.filter(x=>x.kind!=='income').forEach(x=>cat.add(new Option(x.name,x.id)));let suggestion=suggestCategory(m[4]);let match=cats.find(x=>x.kind!=='income'&&x.name.toLowerCase()===suggestion.toLowerCase());if(match)cat.value=match.id;box.append(cat);let hint=document.createElement('small');hint.textContent='Categoria sugerida: '+suggestion+(match?'':' (cadastre a categoria para utilizá-la)');box.append(hint);let note=document.createElement('small');note.textContent=p?'Parcela sugerida: '+p[0]+' (confira na descrição)':'Sem parcela identificada';box.append(note);E('review').append(box);candidates.push({check,d,desc,v,cat,box})}E('approve').hidden=!candidates.length;feedback('reviewstatus', candidates.length ? candidates.length+' sugestões. Confira datas, valores e total da fatura.' : 'Nenhuma despesa foi identificada. Confira o texto ou use Lançar para registrar a despesa.', !candidates.length)};E('approve').onclick=async()=>{let b=E('approve');b.disabled=true;let saved=0,skipped=0;try{let card=E('importcard').value,period=E('competence').value+'-01',total=E('invoicetotal').value;if(!card||!total||!E('competence').value||!candidates.some(x=>x.check.checked))throw Error('Selecione cartão, competência, total e despesas.');let invoices=await db('invoices','GET',undefined,'family_id=eq.'+f.id+'&card_id=eq.'+card+'&period_month=eq.'+period);let invoice=invoices[0];if(invoice&&Number(invoice.stated_total)!==Number(total))throw Error('Já existe fatura com total diferente. Confira antes de importar.');if(!invoice){await db('invoices','POST',{family_id:f.id,card_id:card,period_month:period,stated_total:Number(total),due_date:E('invoicedue').value||null,payment_status:'open',source:'manual review'});invoice=(await db('invoices','GET',undefined,'family_id=eq.'+f.id+'&card_id=eq.'+card+'&period_month=eq.'+period))[0]}if(!invoice)throw Error('Fatura não encontrada.');for(let c of candidates.filter(x=>x.check.checked)){let date=c.d.value,description=c.desc.value.trim(),amount=Number(c.v.value);if(!date||!description||!(amount>0))throw Error('Revise os campos selecionados.');let q='family_id=eq.'+f.id+'&invoice_id=eq.'+invoice.id+'&happened_on=eq.'+date+'&kind=eq.expense&amount=eq.'+amount+'&description=eq.'+encodeURIComponent('"'+description.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"');let existing=await db('transactions','GET',undefined,q);if(existing.length){skipped++;c.check.checked=false;continue}await db('transactions','POST',{family_id:f.id,happened_on:date,description,kind:'expense',amount,category_id:c.cat.value||null,period_month:period,card_id:card,invoice_id:invoice.id,...parcel(description),created_by:s.user.id});saved++;c.check.checked=false;c.box.classList.add('reviewed')}await load();feedback('reviewstatus', saved+' despesas salvas · '+skipped+' possíveis duplicidades ignoradas.')}catch(e){feedback('reviewstatus', saved ? saved+' despesas salvas antes da falha. '+e.message : e.message, true)}finally{b.disabled=false}};
 function parcel(d){let m=d.match(/\b(\d{1,2})\s*\/\s*(\d{1,2})\b/);return m&&+m[1]>0&&+m[2]>=+m[1]?{installment_number:+m[1],installment_count:+m[2]}:{}}async function planning(){
   if (!liveForecasts) {
     try {
@@ -23,7 +85,7 @@ function parcel(d){let m=d.match(/\b(\d{1,2})\s*\/\s*(\d{1,2})\b/);return m&&+m[
       }));
       renderForecasts(stored, 'Última projeção gravada no aplicativo');
     } catch {
-      E('forecastsummary').textContent = 'Projeção gravada indisponível.';
+      feedback('forecastsummary', 'Projeção gravada indisponível.', true);
     }
   }
   let goals=await db('goals','GET',undefined,'family_id=eq.'+f.id);list('goallist',goals,x=>x.name+' · '+money(x.saved_amount)+' de '+money(x.target_amount));let now=today().slice(0,7),months=Array.from({length:12},(_,i)=>{let d=new Date(now+'-01T12:00:00');d.setMonth(d.getMonth()+i);return {month:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),total:0}});let latest=new Map();for(let x of rows){if(x.kind!=='expense'||!x.installment_count||!x.installment_number)continue;let k=[x.card_id||'',x.description.replace(/\b\d{1,2}\s*\/\s*\d{1,2}\b/g,'').trim(),x.amount,x.installment_count].join('|');let old=latest.get(k);if(!old||x.installment_number>old.installment_number)latest.set(k,x)}for(let x of latest.values()){let base=(x.period_month||x.happened_on).slice(0,7);for(let i=1;i<=x.installment_count-x.installment_number;i++){let d=new Date(base+'-01T12:00:00');d.setMonth(d.getMonth()+i);let m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');let row=months.find(z=>z.month===m);if(row)row.total+=Number(x.amount)}}list('projection',months,x=>x.month+' · '+money(x.total))}form('goal',()=>db('goals','POST',{family_id:f.id,name:E('goalname').value,target_amount:Number(E('target').value),saved_amount:Number(E('saved').value)}));
@@ -31,7 +93,7 @@ function suggestCategory(d){const learned=learnCategory(d,rows,cats);if(learned)
 
 
 function renderForecasts(forecasts, source) {
-  E('forecastsummary').textContent = forecasts.length ? source : 'Nenhuma projeção disponível.';
+  feedback('forecastsummary', forecasts.length ? source : 'Nenhuma projeção disponível.');
   const value = n => n === null ? 'a preencher' : money(n);
   list('forecastlist', forecasts, row =>
     row.period + ' · Receita ' + value(row.income) + ' · Saldo livre ' + value(row.available));
@@ -40,7 +102,7 @@ function renderForecasts(forecasts, source) {
 async function syncSheets() {
   if (!s || E('syncbutton').disabled) return;
   E('syncbutton').disabled = true;
-  E('syncstatus').textContent = 'Consultando Google Planilhas…';
+  feedback('syncstatus', 'Consultando Google Planilhas…');
   try {
     const response = await fetch('/api/sheets', {
       headers: { Authorization: 'Bearer ' + s.access_token },
@@ -58,11 +120,11 @@ async function syncSheets() {
       'Total ' + value(row.total), 'Registrado ' + value(row.recorded),
       'Diferença ' + value(row.difference), row.status,
     ].filter(Boolean).join(' · '));
-    E('syncstatus').textContent = new Date(data.fetchedAt).toLocaleString('pt-BR') +
-      ' · Lançamentos na planilha: ' + data.transactionCount + ' · Faturas na planilha: ' + data.invoiceCount;
+    feedback('syncstatus', new Date(data.fetchedAt).toLocaleString('pt-BR') +
+      ' · Lançamentos na planilha: ' + data.transactionCount + ' · Faturas na planilha: ' + data.invoiceCount);
     renderInsights();
   } catch (error) {
-    E('syncstatus').textContent = error.message;
+    feedback('syncstatus', error.message, true);
   } finally {
     E('syncbutton').disabled = false;
   }
@@ -105,7 +167,7 @@ E('reset').onclick = async () => {
   const field = E('email');
   if (!field.value || !field.reportValidity()) {
     field.focus();
-    status('Informe seu e-mail para receber o link.');
+    status('Informe seu e-mail para receber o link.', true);
     return;
   }
   try {
@@ -113,7 +175,7 @@ E('reset').onclick = async () => {
       'POST', { email: field.value.trim() });
     status('Confira sua caixa de entrada para definir a senha.');
   } catch {
-    status('O link não pôde ser solicitado agora. Tente novamente mais tarde.');
+    status('O link não pôde ser solicitado agora. Tente novamente mais tarde.', true);
   }
 };
 
@@ -145,7 +207,7 @@ if (inviteHash || setupToken) {
       E('auth').hidden = false;
       status('Senha definida. Entre com seu e-mail e a nova senha.');
     } catch {
-      status('Não foi possível definir a senha. Solicite um novo link se este tiver expirado.');
+      status('Não foi possível definir a senha. Solicite um novo link se este tiver expirado.', true);
     } finally {
       s = null;
       button.disabled = false;

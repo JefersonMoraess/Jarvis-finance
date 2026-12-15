@@ -75,3 +75,9 @@ details { margin: .85rem 0; }
 summary { cursor: pointer; font-weight: 700; }
 input[type=checkbox] { width: auto; }
 .reviewed { opacity: .65; }
+
+#status.feedback-error, .feedback-error {
+  color: #a51d26;
+  font-weight: 750;
+}
+#filename { overflow-wrap: anywhere; }
