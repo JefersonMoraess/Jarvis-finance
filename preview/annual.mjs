@@ -38,9 +38,14 @@ function metricBar(value, limit, name, type) {
 }
 
 function monthlyChart(months, projected) {
-  const chart = element('div', null, 'annual-chart');
-  const legend = element('p', null, 'annual-legend');
-  legend.append(element('span', 'Receitas', 'income'), element('span', 'Despesas', 'expense'));
+  const chart = element('div', null, 'annual-chart' + (projected ? ' annual-chart-projected' : ''));
+  if (projected) {
+    chart.append(element('h4', 'Saldo livre por mês'));
+    chart.append(element('p', 'Valor previsto após despesas e reserva.', 'muted'));
+  }
+  const legend = element('div', null, 'annual-chart-row annual-legend');
+  legend.append(element('span', 'Mês'), element('span', 'Receitas', 'income'), element('span', 'Despesas', 'expense'));
+  if (projected) legend.append(element('strong', 'Saldo livre', 'annual-free'));
   chart.append(legend);
 
   const limit = Math.max(1, ...months.flatMap(month => [Math.abs(month.income ?? 0), Math.abs(month.expense ?? 0)]));
@@ -51,6 +56,16 @@ function monthlyChart(months, projected) {
     const noRecords = !projected && !month.count;
     row.append(metricBar(noRecords ? null : month.income, limit, month.month + ' · Receitas', 'income'));
     row.append(metricBar(noRecords ? null : month.expense, limit, month.month + ' · Despesas', 'expense'));
+    if (projected) {
+      const balance = month.balance;
+      const value = element('strong', balance === null ? '—' : money(balance), 'annual-free');
+      if (balance === null) value.title = 'Saldo livre sem previsão';
+      else if (balance < 0) {
+        value.classList.add('annual-shortfall');
+        value.title = 'Déficit previsto';
+      }
+      row.append(value);
+    }
     list.append(row);
   }
   chart.append(list);

@@ -1,8 +1,9 @@
 const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
 function calendar(year, values) {
+  const shortYear = String(year).slice(-2);
   return months.map((month, index) => ({
-    month,
+    month: month + '/' + shortYear,
     period: year + '-' + String(index + 1).padStart(2, '0'),
     ...values,
   }));

@@ -12,6 +12,8 @@ test('realizado usa competência, soma em centavos e agrupa despesas por categor
   ], [{ id: 'a', name: 'Alimentação' }]);
 
   assert.equal(result.months.length, 12);
+  assert.equal(result.months[0].month, 'Jan/26');
+  assert.equal(result.months[11].month, 'Dez/26');
   assert.equal(result.months[0].expense, 30);
   assert.equal(result.months[1].count, 0);
   assert.equal(result.totals.count, 4);
@@ -27,6 +29,8 @@ test('projeção mantém meses sem valor em aberto e distingue zero de ausência
     { period: '2028-01', income: 9999, reserve: 0, available: 9999 },
   ]);
   assert.equal(result.coverage, 3);
+  assert.equal(result.months[0].month, 'Jan/27');
+  assert.equal(result.months[11].month, 'Dez/27');
   assert.equal(result.months[0].expense, 172500);
   assert.equal(result.months[0].balance, -2500);
   assert.equal(result.months[1].income, null);

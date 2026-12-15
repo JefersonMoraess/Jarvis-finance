@@ -113,8 +113,8 @@ input[type=checkbox] { width: auto; }
 .annual-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: .55rem; }
 .annual-metrics .metric { padding: .65rem; overflow-wrap: anywhere; }
 .annual-chart { margin-top: 1rem; }
-.annual-legend { color: var(--muted); display: flex; flex-wrap: wrap; gap: .5rem 1.15rem; margin-bottom: .5rem; }
-.annual-legend span::before {
+.annual-legend { color: var(--muted); margin-bottom: .5rem; font-size: .78rem; }
+.annual-legend :is(.income, .expense)::before {
   content: '';
   display: inline-block;
   width: .65em;
@@ -126,7 +126,16 @@ input[type=checkbox] { width: auto; }
 .annual-chart .income { --chart-accent: #087d78; }
 .annual-chart .expense { --chart-accent: #a8572c; }
 .annual-plot { display: grid; gap: .25rem; }
-.annual-chart-row { display: grid; grid-template-columns: 2.2rem 1fr 1fr; align-items: center; gap: .65rem; }
+.annual-chart-row { display: grid; grid-template-columns: 3.75rem repeat(2, minmax(0, 1fr)); align-items: center; gap: .5rem; }
+.annual-chart-projected .annual-chart-row { grid-template-columns: 3.75rem repeat(2, minmax(0, 1fr)) minmax(5.4rem, 1fr); }
+.annual-chart-projected h4 { margin-bottom: .25rem; }
+.annual-chart-projected h4 + p { margin: .25rem 0 .6rem; font-size: .86rem; }
+.annual-free { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.annual-shortfall { color: #a51d26; }
+@media (max-width: 34rem) {
+  .annual-chart-projected .annual-chart-row { gap: .3rem; }
+  .annual-chart-projected .annual-legend :is(.income, .expense)::before { display: none; }
+}
 .annual-chart-row strong { font-size: .86rem; }
 .annual-meter { width: 100%; height: .9rem; display: block; accent-color: var(--chart-accent); }
 .annual-meter::-webkit-meter-optimum-value { background: var(--chart-accent); }
