@@ -380,24 +380,26 @@ E('reset').onclick = async () => {
 };
 
 const recovery = new URLSearchParams(location.hash.slice(1));
-const invite = recovery.get('convite');
-const inviteHash = invite && /^[A-Za-z0-9_-]{32,128}$/.test(invite) ? invite : null;
+const hashType = recovery.has('recuperar') ? 'recovery' : 'invite';
+const linkHash = recovery.get(hashType === 'recovery' ? 'recuperar' : 'convite') ?? '';
+const tokenHash = /^[A-Za-z0-9_-]{32,128}$/.test(linkHash) ? linkHash : null;
 let setupToken = ['invite', 'recovery'].includes(recovery.get('type')) ? recovery.get('access_token') : null;
 
-if (inviteHash || setupToken) {
+if (tokenHash || setupToken) {
   history.replaceState(null, '', location.pathname);
   E('auth').hidden = true;
   E('recovery').hidden = false;
   E('newpassword').onsubmit = async event => {
     event.preventDefault();
     const button = event.target.querySelector('button');
+    if (button.disabled) return;
     button.disabled = true;
     try {
       if (!setupToken) {
-        const verified = await req('/auth/v1/verify', 'POST', { token_hash: inviteHash, type: 'invite' });
+        const verified = await req('/auth/v1/verify', 'POST', { token_hash: tokenHash, type: hashType });
         setupToken = verified.access_token;
       }
-      if (!setupToken) throw new Error('Missing invite session');
+      if (!setupToken) throw new Error('Missing password setup session');
       s = { access_token: setupToken };
       await req('/auth/v1/user', 'PUT', { password: E('newpw').value });
       await req('/auth/v1/logout?scope=local','POST').catch(() => {});
@@ -406,8 +408,12 @@ if (inviteHash || setupToken) {
       E('recovery').hidden = true;
       E('auth').hidden = false;
       status('Senha definida. Entre com seu e-mail e a nova senha.');
-    } catch {
-      status('Não foi possível definir a senha. Solicite um novo link se este tiver expirado.', true);
+    } catch (error) {
+      if (!setupToken || /expired|session|jwt/i.test(error.message)) {
+        status('O link de acesso expirou ou já foi usado. Solicite um novo link.', true);
+      } else {
+        status('Não foi possível salvar a senha. Tente uma senha diferente com pelo menos 12 caracteres.', true);
+      }
     } finally {
       s = null;
       button.disabled = false;
