@@ -25,7 +25,7 @@ const snapshot = {
     ] },
     { values: [
       ['ID importação','Data compra','Competência','Banco','Final cartão','Titular','Descrição','Categoria','Valor parcela','Parcela atual','Total parcelas','Status','Origem'],
-      ['SYNTHETIC-1'],
+      ['SYNTHETIC-1', 46388, '2027-01', '', '0001', '', 'Mercado teste', 'Alimentação', 12.34],
     ] },
     { values: [
       ['ID fatura','Banco','Final cartão','Titular','Competência','Vencimento','Total informado','Total lançado','Diferença','Status pagamento','Origem'],
@@ -49,6 +49,8 @@ test('a planilha mantém zero e células em branco distintos', () => {
   assert.deepEqual(result.forecasts[1], { period: '2027-02', income: null, reserve: null, available: null });
   assert.equal(result.forecasts[0].available, 290);
   assert.equal(result.transactionCount, 1);
+  assert.equal(result.transactions[0].date, '2027-01-01');
+  assert.equal(result.transactions[0].amount, 12.34);
   assert.equal(result.invoiceCount, 0);
 });
 
