@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Jarvis Finance",
+  "short_name": "Jarvis",
+  "description": "Jéferson & Kâtie Finanças",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e5ebf0",
+  "theme_color": "#123d58",
+  "icons": [
+    {"src": "/preview/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/preview/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
