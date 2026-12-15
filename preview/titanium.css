@@ -148,3 +148,12 @@ input[type=checkbox] { width: auto; }
 .annual-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .annual-table th, .annual-table td { padding: .5rem; border-bottom: 1px solid var(--line); white-space: nowrap; text-align: right; }
 .annual-table th:first-child { text-align: left; }
+
+.backbar { position: sticky; top: .4rem; z-index: 1; margin: .4rem 0; pointer-events: none; }
+.backbar button { width: auto; min-width: 5.8rem; pointer-events: auto; box-shadow: 0 3px 8px #1c3c572f; }
+.backbar button span { font-size: 1.25em; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 0 .55rem; align-items: stretch; }
+.form-actions button { flex: 1 1 8rem; width: auto; }
+button.secondary { background: #f7fafc; color: var(--ink); }
+button.secondary:hover { background: #eaf4fa; }
+button.action-fit { width: auto; }
