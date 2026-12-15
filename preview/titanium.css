@@ -81,3 +81,19 @@ input[type=checkbox] { width: auto; }
   font-weight: 750;
 }
 #filename { overflow-wrap: anywhere; }
+
+.receipt-result {
+  margin: 1rem 0;
+  padding: .75rem 1rem;
+  border: 1px solid #acbfcd;
+  border-radius: .7rem;
+  background: #f6fbfe;
+}
+.receipt-result h3 { margin-top: .2rem; }
+.receipt-result dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4rem .75rem;
+  margin: .65rem 0;
+}
+.receipt-result dd { margin: 0; font-weight: 700; }
