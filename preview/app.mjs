@@ -118,8 +118,11 @@ E('reset').onclick = async () => {
 };
 
 const recovery = new URLSearchParams(location.hash.slice(1));
-if (['invite', 'recovery'].includes(recovery.get('type')) && recovery.has('access_token')) {
-  const token = recovery.get('access_token');
+const invite = recovery.get('convite');
+const inviteHash = invite && /^[A-Za-z0-9_-]{32,128}$/.test(invite) ? invite : null;
+let setupToken = ['invite', 'recovery'].includes(recovery.get('type')) ? recovery.get('access_token') : null;
+
+if (inviteHash || setupToken) {
   history.replaceState(null, '', location.pathname);
   E('auth').hidden = true;
   E('recovery').hidden = false;
@@ -127,10 +130,16 @@ if (['invite', 'recovery'].includes(recovery.get('type')) && recovery.has('acces
     event.preventDefault();
     const button = event.target.querySelector('button');
     button.disabled = true;
-    s = { access_token: token };
     try {
+      if (!setupToken) {
+        const verified = await req('/auth/v1/verify', 'POST', { token_hash: inviteHash, type: 'invite' });
+        setupToken = verified.access_token;
+      }
+      if (!setupToken) throw new Error('Missing invite session');
+      s = { access_token: setupToken };
       await req('/auth/v1/user', 'PUT', { password: E('newpw').value });
       await req('/auth/v1/logout?scope=local','POST').catch(() => {});
+      setupToken = null;
       E('newpw').value = '';
       E('recovery').hidden = true;
       E('auth').hidden = false;
