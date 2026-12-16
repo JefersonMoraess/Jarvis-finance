@@ -93,6 +93,7 @@ E('month').value = today().slice(0, 7);
 
 let objectUrl;
 let candidates = [];
+let reviewedCardTotal = null;
 let importBusy = false;
 let documents = [];
 let activeDocument = -1;
@@ -111,6 +112,8 @@ function setImportBusy(busy) {
 
 function resetReview() {
   candidates = [];
+  reviewedCardTotal = null;
+  feedback('statementcheck', '');
   E('review').replaceChildren();
   E('approve').hidden = true;
   E('selectreview').hidden = true;
@@ -158,6 +161,7 @@ function rememberDocument() {
     receipt: !E('receiptresult').hidden,
     message: reviewStatus.textContent,
     error: reviewStatus.classList.contains('feedback-error'),
+    cardTotal: reviewedCardTotal,
     rows: candidates.map(row => ({
       ...row.metadata,
       date: row.date.value, amount: row.amount.value, description: row.description.value,
@@ -189,6 +193,8 @@ function openDocument(index) {
     E('receiptresult').hidden = !entry.view.receipt;
     if (entry.view.receipt) renderReceipt();
     for (const row of entry.view.rows) appendReview(row);
+    reviewedCardTotal = entry.view.cardTotal;
+    checkStatementTotal();
     feedback('reviewstatus', entry.view.message, entry.view.error);
     return;
   }
@@ -245,7 +251,8 @@ E('extract').onclick = async () => {
         if (entry.file.size > 15 * 1024 * 1024) throw new Error('O arquivo deve ter até 15 MB.');
         if (entry.kind === 'pdf') entry.text = await readStatementPdf(entry.file, progress);
         else if (entry.kind === 'image') {
-          const text = await readImageText(entry.file, percent => progress('Lendo imagem… ' + percent + '%'));
+          const text = await readImageText(entry.file, (percent, column, columns) => progress(column ?
+            'Lendo coluna ' + column + ' de ' + columns + '… ' + percent + '%' : 'Lendo imagem… ' + percent + '%'));
           if (!text) throw new Error('Nenhum texto legível. Envie uma imagem mais nítida.');
           entry.text = text;
         } else throw new Error('Use uma foto, print ou PDF.');
@@ -317,6 +324,7 @@ function appendReview(row) {
   fields.className = 'review-fields';
   const date = reviewField(fields, 'Data', 'date', row.date);
   const amount = reviewField(fields, 'Valor (R$)', 'number', row.amount, { min: '.01', step: '.01' });
+  amount.addEventListener('input', checkStatementTotal);
   const description = reviewField(box, 'Descrição', 'text', row.description);
   const number = reviewField(fields, 'Parcela atual', 'number', row.installmentNumber, { min: '1', step: '1' });
   const count = reviewField(fields, 'Total de parcelas', 'number', row.installmentCount, { min: '2', step: '1' });
@@ -363,6 +371,17 @@ function appendReview(row) {
   E('selectreview').hidden = false;
 }
 
+function checkStatementTotal() {
+  if (reviewedCardTotal == null) return;
+  const detected = candidates.reduce((sum, row) => sum + Math.round(Number(row.amount.value) * 100), 0);
+  const difference = Math.round(reviewedCardTotal * 100) - detected;
+  const blank = candidates.filter(row => !row.amount.value).length;
+  const result = difference ? 'Diferença de ' + money(Math.abs(difference) / 100) + ' para conferir.' :
+    blank ? 'Há lançamento sem valor para conferir.' : 'A soma dos valores coincide.';
+  feedback('statementcheck', 'Total de lançamentos no documento ' + money(reviewedCardTotal) +
+    ' · Soma lida ' + money(detected / 100) + '. ' + result, !!difference || !!blank);
+}
+
 function identifyStatement() {
   resetReview();
   const month = E('competence').value;
@@ -377,6 +396,8 @@ function identifyStatement() {
     if (matches.length === 1) E('importcard').value = matches[0].value;
   }
   for (const row of draft.rows) appendReview(row);
+  reviewedCardTotal = draft.cardTotal;
+  checkStatementTotal();
   const quantity = draft.rows.length;
   const message = quantity === 1 ? '1 lançamento para revisar.' : quantity + ' lançamentos para revisar.';
   const cardsHint = draft.cardEndings.length > 1 ? ' Há mais de um cartão. Selecione um cartão e revise apenas as compras correspondentes.' :
@@ -392,6 +413,7 @@ E('parse').onclick = () => {
 E('addreview').onclick = () => {
   if (!importBusy) {
     appendReview({ date: '', description: '' });
+    checkStatementTotal();
     feedback('reviewstatus', 'Nova linha adicionada à revisão.');
     candidates.at(-1).description.focus();
   }

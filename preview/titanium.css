@@ -237,3 +237,5 @@ section h2 { letter-spacing: -.02em; font-size: 1.32rem; }
 .purchase-table { margin-bottom: .35rem; font-size: clamp(.72rem, 2.6vw, .95rem); }
 .purchase-table th, .purchase-table td { padding: .45rem .22rem; }
 .purchase-table td:last-child { font-weight: 700; }
+
+#statementcheck:empty { display: none; }

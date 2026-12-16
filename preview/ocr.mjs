@@ -1,3 +1,5 @@
+import { readImageColumns } from './column-image.mjs';
+
 const assets = new URL('./vendor/ocr/', import.meta.url);
 
 export async function createImageReader(onProgress) {
@@ -17,13 +19,34 @@ export async function createImageReader(onProgress) {
       const { data } = await worker.recognize(source);
       return data.text.trim();
     },
+    async readLayout(source, numbers = false) {
+      const options = numbers ? { tessedit_char_whitelist: '0123456789/.,-' } : {};
+      const { data } = await worker.recognize(source, options, { text: true, blocks: true });
+      const lines = (data.blocks ?? []).flatMap(block => block.paragraphs).flatMap(paragraph => paragraph.lines);
+      return { text: data.text.trim(), lines };
+    },
+    async readSingleNumber(source) {
+      const options = { tessedit_char_whitelist: '0123456789/.,-', tessedit_pageseg_mode: '7' };
+      const { data } = await worker.recognize(source, options);
+      return data.text.trim();
+    },
     close: () => worker.terminate(),
   };
 }
 
 export async function readImageText(file, onProgress) {
-  const reader = await createImageReader(onProgress);
+  let column;
+  let columns;
+  const reader = await createImageReader(percent => onProgress(percent, column, columns));
   try {
+    const text = await readImageColumns(file, reader, (index, total) => {
+      column = index;
+      columns = total;
+      onProgress(0, column, columns);
+    });
+    if (text !== null) return text;
+    column = undefined;
+    columns = undefined;
     return await reader.read(file);
   } finally {
     await reader.close();

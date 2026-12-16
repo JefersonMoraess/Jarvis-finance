@@ -73,3 +73,11 @@ test('lê data, estabelecimento, valor e final do cartão em linhas separadas', 
   assert.equal(plan.rows[0].cardLastFour,'7070');
   assert.deepEqual(plan.cardEndings,['7070']);
 });
+
+test('reconhece subtotal de lançamentos separado do total da fatura', () => {
+  const draft = statementDraft('Lançamentos: compras e saques\n--/-- LOJA EXEMPLO 12,00\nLançamentos no cartão 12,00', '2026-12');
+  assert.equal(draft.rows.length, 1);
+  assert.equal(draft.rows[0].reviewDate, true);
+  assert.equal(draft.cardTotal, 12);
+  assert.equal(draft.total, null);
+});

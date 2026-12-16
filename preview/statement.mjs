@@ -40,7 +40,7 @@ export function installmentHint(description) {
   return { installmentNumber: null, installmentCount: total && +total[1] > 1 ? +total[1] : null };
 }
 
-const categoryLine = /^(serviços?|servicos?|outros?|casa|automobile|automóvel|automovel|vestuário|vestuario|alimentação|alimentacao|saúde|saude|transporte)\s+(.+)$/i;
+const categoryLine = /^(serviços?|servicos?|outros?|casa|automobile|automóvel|automovel|vestuário|vestuario|alimentação|alimentacao|saúde|saude|transporte|supermercados?|supermarket|restaurantes?|lazer|educação|educacao)\s+(.+)$/i;
 
 function cardEnding(line) {
   return line.match(/\bcart[aã]o\s+(?:com\s+)?final\s*:?\s*(\d{4})\b/i)?.[1] ??
@@ -63,6 +63,7 @@ export function statementDraft(text, billingMonth) {
   const result = [];
   const totals = new Set();
   const cards = new Set();
+  const cardTotals = new Set();
   let pending;
   let last;
   let headerCard;
@@ -114,6 +115,18 @@ export function statementDraft(text, billingMonth) {
   const tableHeader = /\b(?:lancamentos:\s*compras|data\s+estabelecimento|total (?:da|desta) fatura)\b/i.test(simplify(text));
   for (const [index, line] of lines.entries()) {
     const plain = simplify(line);
+    if (/^lancamentos\s*:\s*compras/.test(plain)) {
+      flushIncomplete();
+      last = null;
+      continue;
+    }
+    if (/^lancamentos\s+(?:no|do)\s+cartao\b/.test(plain)) {
+      const amount = readAmount(line);
+      if (amount && !amount.credit && amount.value > 0) cardTotals.add(amount.value);
+      flushIncomplete();
+      last = null;
+      continue;
+    }
     const ending = cardEnding(line);
     if (ending) {
       cards.add(ending);
@@ -145,12 +158,14 @@ export function statementDraft(text, billingMonth) {
       pending = collect(dated) ? null : { ...dated, lines: 0 };
       continue;
     }
-    const damagedDate = tableHeader && line.match(/^(\d{3,4})\s+(?=\p{L})(.+)$/u);
+    const damagedDate = tableHeader && line.match(/^(\d{3,4}|--\/--)\s+(.+)$/u);
     if (damagedDate) {
       const amount = readAmount(damagedDate[2]);
-      if (amount && !amount.credit && amount.value > 0) {
+      const eligible = amount ? !amount.credit && amount.value > 0 : damagedDate[1] === '--/--';
+      if (eligible) {
         flushIncomplete();
-        append({ date: '', inferredYear: false }, amount.before, amount.value);
+        last = null;
+        append({ date: '', inferredYear: false }, amount?.before ?? damagedDate[2], amount?.value ?? null);
         if (last) last.reviewDate = true;
         continue;
       }
@@ -170,6 +185,7 @@ export function statementDraft(text, billingMonth) {
     rows: result,
     total: totals.size === 1 ? [...totals][0] : null,
     cardEndings: [...cards],
+    cardTotal: cardTotals.size === 1 ? [...cardTotals][0] : null,
     statementLike: tableHeader || cards.size > 0 || result.length >= 2,
   };
 }
