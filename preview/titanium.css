@@ -157,3 +157,67 @@ input[type=checkbox] { width: auto; }
 button.secondary { background: #f7fafc; color: var(--ink); }
 button.secondary:hover { background: #eaf4fa; }
 button.action-fit { width: auto; }
+
+/* App shell */
+:root { --deep: #0d2538; --accent: #0b6482; --soft: #eaf4f9; }
+body {
+  background: radial-gradient(ellipse at 75% 0%, #d5edf7 0, transparent 36rem), #e9eff4;
+}
+main { max-width: 67rem; }
+.masthead { margin-bottom: 1.3rem; }
+.mark { background: linear-gradient(145deg, #1e7f9d, #102b48 75%); }
+.app-nav {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: .25rem;
+  padding: .35rem;
+  border: 1px solid #b9cdde;
+  border-radius: 1rem;
+  background: #eff6fb;
+  box-shadow: 0 6px 16px #23435a19;
+}
+.app-nav button { display: grid; justify-items: center; gap: .05rem; margin: 0; min-height: 3.55rem; padding: .35rem .15rem; background: transparent; border-color: transparent; }
+.app-nav button span { font-size: 1.25rem; line-height: 1; }
+.app-nav button[aria-current="page"] { background: #0e3f57; border-color: #0e3f57; color: #fff; }
+.app-nav button[data-page="add"]:not([aria-current="page"]) { color: #005c7a; }
+section { border-color: #b7cbd9; box-shadow: 0 7px 20px #20374618; }
+section h2 { letter-spacing: -.02em; font-size: 1.32rem; }
+.home-screen { background: none; border: 0; box-shadow: none; padding: 0; }
+.balance-card {
+  padding: clamp(.8rem, 3vw, 1.5rem);
+  border-radius: 1.15rem;
+  background: radial-gradient(ellipse at 98% 0%, #2d8299 0%, transparent 67%), linear-gradient(135deg, #102c42, #183f5a);
+  color: #f7fcff;
+  box-shadow: 0 12px 24px #132f4a38;
+}
+.balance-head { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: .5rem; }
+.balance-card h2 { margin: .2rem 0 0; color: #e7f7ff; font-size: 1.1rem; }
+.balance-card .big { margin-top: .4rem; color: #e8fbff; }
+.balance-card label { color: #e6f5ff; font-size: .8rem; }
+.balance-card input { max-width: 11rem; min-height: 2.5rem; }
+.balance-card .metric { border-color: #ffffff49; color: #f5fbff; background: #edf8ff18; }
+.home-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; margin: 1rem 0; }
+.home-actions button { display: grid; justify-items: center; align-content: center; min-height: 4.6rem; gap: .18rem; padding: .5rem .25rem; margin: 0; font-size: .82rem; color: #14334d; background: #f8fbfd; border-color: #bfd2e1; }
+.home-actions span { font-size: 1.4rem; line-height: 1; color: #086a87; }
+.home-activity, .document-picker, .review-card { border: 1px solid #bccfdd; border-radius: .9rem; background: #f8fbfd; padding: clamp(.8rem, 2vw, 1.25rem); }
+.menu-list { display: grid; gap: .55rem; }
+.menu-list button { text-align: left; padding: .7rem .85rem; }
+.menu-list small { display: block; margin-top: .2rem; }
+.document-picker p:empty, #reviewstatus:empty { display: none; }
+.document-picker #extract, #approve { color: #fff; background: #0d506a; border-color: #0d506a; }
+.document-picker #extract:hover, #approve:hover { background: #124158; }
+.review-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .38rem .65rem; }
+.review-fields input, .review-fields select { min-width: 0; }
+#review { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: .65rem; margin: .55rem 0; }
+.review-checkbox { display: flex; align-items: center; gap: .45rem; color: #18344b; font-weight: 750; overflow-wrap: anywhere; }
+.review-checkbox input { flex: none; width: 1.05rem; min-height: 1.05rem; margin: 0; }
+.extracted-details { margin: .85rem 0; }
+@media (max-width: 43rem) {
+  #app { padding-bottom: 5rem; }
+  .app-nav { position: fixed; z-index: 4; bottom: 0; left: 0; right: 0; padding: .35rem .35rem max(.35rem, env(safe-area-inset-bottom)); border-radius: .85rem .85rem 0 0; }
+  .app-nav button { font-size: .7rem; min-height: 3.4rem; }
+  .app-nav button span { font-size: 1.22rem; }
+  .backbar { margin: .2rem 0; }
+  .home-actions { gap: .4rem; }
+  .home-actions button { font-size: .76rem; }
+}

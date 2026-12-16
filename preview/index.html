@@ -2,20 +2,79 @@
 <section id="auth"><h2>Acesso familiar</h2>
 <form id="login"><label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required><label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required><button type="submit">Entrar</button><button type="button" id="reset">Definir ou recuperar senha</button></form></section>
 <section id="recovery" hidden><h2>Definir senha</h2>
-<form id="newpassword"><label for="newpw">Nova senha</label><input id="newpw" type="password" autocomplete="new-password" minlength="12" required><button type="submit">Salvar senha</button></form></section><p id="status" role="status"></p><div id="app" hidden><nav><button data-page="home">Início</button><button data-page="annual">Dashboard anual</button><button data-page="add">Lançar</button><button data-page="cards">Cartões</button><button data-page="import">Importar</button><button data-page="plan">Planejar</button><button data-page="insights">Análise Jarvis</button><button id="logout">Sair</button></nav>
+<form id="newpassword"><label for="newpw">Nova senha</label><input id="newpw" type="password" autocomplete="new-password" minlength="12" required><button type="submit">Salvar senha</button></form></section><p id="status" role="status"></p><div id="app" hidden><nav class="app-nav" aria-label="Menu principal">
+  <button data-page="home" type="button"><span aria-hidden="true">⌂</span>Início</button>
+  <button data-page="annual" type="button"><span aria-hidden="true">▥</span>Dashboard anual</button>
+  <button data-page="add" type="button"><span aria-hidden="true">＋</span>Lançar</button>
+  <button data-page="import" type="button"><span aria-hidden="true">⇧</span>Importar</button>
+  <button data-page="more" type="button"><span aria-hidden="true">•••</span>Mais</button>
+</nav>
 <div id="backbar" class="backbar" hidden><button type="button" id="back" class="secondary"><span aria-hidden="true">‹</span> Voltar</button></div>
-<section id="home"><h2>Resultado registrado do mês</h2><label for="month">Competência</label><input type="month" id="month"><div class="big" id="balance"></div><div class="grid"><div class="metric">Receitas<p id="income"></p></div><div class="metric">Despesas<p id="expense"></p></div></div><small>Não representa saldo bancário nem orçamento disponível.</small><h2>Movimentações</h2><div id="history"></div><details><summary>Lançamentos do Google Planilhas</summary><div id="sheettransactions">Atualize o Google Planilhas na tela Planejar.</div></details><h3>Comparativo do mês</h3><div id="comparison" aria-label="Comparativo de receitas e despesas"></div></section>
+<section id="home" class="home-screen">
+  <div class="balance-card">
+    <div class="balance-head"><h2>Resultado registrado do mês</h2><div><label for="month">Competência</label><input type="month" id="month"></div></div>
+    <div class="big" id="balance"></div>
+    <div class="grid"><div class="metric">Receitas<p id="income"></p></div><div class="metric">Despesas<p id="expense"></p></div></div>
+  </div>
+  <div class="home-actions">
+    <button type="button" data-open="add"><span aria-hidden="true">＋</span>Novo lançamento</button>
+    <button type="button" data-open="import"><span aria-hidden="true">⇧</span>Importar fatura ou foto</button>
+    <button type="button" data-open="annual"><span aria-hidden="true">▥</span>Ver projeções</button>
+  </div>
+  <div class="home-activity">
+    <h2>Movimentações</h2><div id="history"></div>
+    <h3>Receitas e despesas do mês</h3><div id="comparison" aria-label="Comparativo de receitas e despesas"></div>
+    <details><summary>Lançamentos do Google Planilhas</summary><div id="sheettransactions">Atualize o Google Planilhas na tela Planejar.</div></details>
+  </div>
+</section>
+<section id="more" hidden>
+  <h2>Mais opções</h2>
+  <div class="menu-list">
+    <button type="button" data-open="cards"><strong>Cartões e faturas</strong><small>Cadastros, vencimentos e despesas importadas</small></button>
+    <button type="button" data-open="plan"><strong>Planejar</strong><small>Metas, parcelas e simulador de compras</small></button>
+    <button type="button" data-open="insights"><strong>Análise Jarvis</strong><small>Categorias, resultado e projeções</small></button>
+    <button type="button" id="logout" class="secondary">Sair</button>
+  </div>
+</section>
 <section id="add" hidden><h2>Novo lançamento</h2>
 <form id="tx"><input type="date" id="date" required><input id="desc" placeholder="Descrição" required><select id="kind"><option value="expense">Despesa</option><option value="income">Receita</option></select><select id="category"><option value="">Outros</option></select><label for="amount">Valor (R$)</label><input type="number" id="amount" min=".01" step=".01" required><label for="paymentmethod">Forma de pagamento</label><select id="paymentmethod"><option value="">Não informada</option><option value="card">Cartão</option><option value="voucher">Voucher</option><option value="pix">Pix</option></select><div class="form-actions"><button type="submit">Salvar</button><button type="reset" class="secondary">Limpar campos</button></div></form>
 <form id="cat"><input id="catname" placeholder="Nova categoria" required><div class="form-actions"><button type="submit">Criar categoria</button><button type="reset" class="secondary">Limpar campos</button></div></form></section>
 <section id="cards" hidden><h2>Cartões cadastrados</h2><div id="cardlist"></div>
 <form id="card"><input id="cardname" placeholder="Nome do cartão" required><input id="bank" placeholder="Banco"><input id="last" placeholder="Últimos 4 dígitos" pattern="[0-9]{4}" maxlength="4"><input id="due" type="number" min="1" max="31" placeholder="Dia de vencimento"><div class="form-actions"><button type="submit">Cadastrar cartão</button><button type="reset" class="secondary">Limpar campos</button></div></form><h2>Faturas</h2><div id="invoices"></div><details><summary>Faturas do Google Planilhas</summary><div id="sheetinvoices">Atualize o Google Planilhas na tela Planejar.</div></details></section>
-<section id="import" hidden><h2>Central de documentos</h2><p>Selecione um PDF, foto ou print para conferir o arquivo localmente.</p><input id="file" type="file" accept="application/pdf,image/*"><p id="filename"></p><div class="form-actions"><button type="button" id="extract">Extrair texto do documento</button><button type="button" id="clearimport" class="secondary">Limpar campos</button></div><p id="ocrstatus" role="status"></p><textarea id="extracted" rows="12"  placeholder="Texto extraído para conferência"></textarea>
-<div id="receiptresult" hidden class="receipt-result">
-  <h3>Pagamento no comprovante</h3>
-  <dl><dt>Total sugerido</dt><dd id="receipttotal"></dd><dt>Forma de pagamento</dt><dd id="receiptmethod"></dd></dl>
-  <button type="button" id="receiptlaunch">Usar em nova despesa</button>
-</div><p>Informe a competência da fatura e revise as despesas sugeridas. Pagamentos, estornos e totais devem ser excluídos.</p><input type="month" id="competence"><label>Cartão da fatura<select id="importcard"></select></label><label>Total informado na fatura (R$)<input id="invoicetotal" type="number" min="0" step=".01"></label><label>Vencimento<input id="invoicedue" type="date"></label><button id="parse">Identificar lançamentos</button><div id="review"></div><button id="approve" hidden>Salvar despesas selecionadas</button><p id="reviewstatus" role="status"></p><img id="preview"  hidden><small>Fotos, prints e PDFs com texto são lidos no aparelho. Se precisar, cole o texto da fatura para revisar. Confira o total no menu Cartões e revise créditos e estornos.</small></section>
+<section id="import" hidden>
+  <h2>Importar documentos</h2>
+  <div class="document-picker">
+    <label for="file">Fatura em PDF, foto ou print</label>
+    <input id="file" type="file" accept="application/pdf,image/*">
+    <p id="filename"></p>
+    <div class="form-actions"><button type="button" id="extract">Ler documento</button><button type="button" id="clearimport" class="secondary">Limpar campos</button></div>
+    <p id="ocrstatus" role="status"></p>
+  </div>
+  <div id="receiptresult" hidden class="receipt-result">
+    <h3>Pagamento no comprovante</h3>
+    <dl><dt>Total sugerido</dt><dd id="receipttotal"></dd><dt>Forma de pagamento</dt><dd id="receiptmethod"></dd></dl>
+    <button type="button" id="receiptlaunch">Usar em nova despesa</button>
+  </div>
+  <h3>Fatura do cartão</h3>
+  <div class="review-fields import-fields">
+    <label>Competência<input type="month" id="competence"></label>
+    <label>Cartão da fatura<select id="importcard"></select></label>
+    <label>Total da fatura (R$)<input id="invoicetotal" type="number" min="0" step=".01"></label>
+    <label>Vencimento<input id="invoicedue" type="date"></label>
+  </div>
+  <details class="extracted-details">
+    <summary>Ver ou corrigir texto extraído</summary>
+    <textarea id="extracted" rows="7" aria-label="Texto extraído para conferência" placeholder="Cole o texto da fatura ou corrija a leitura"></textarea>
+    <button type="button" id="parse">Identificar lançamentos</button>
+  </details>
+  <h3>Revisar lançamentos</h3>
+  <p id="reviewstatus" role="status"></p>
+  <div class="form-actions"><button type="button" id="addreview" class="secondary">Adicionar linha</button><button type="button" id="selectreview" class="secondary" hidden>Marcar ou desmarcar todos</button></div>
+  <div id="review"></div>
+  <button type="button" id="approve" hidden>Salvar despesas selecionadas</button>
+  <img id="preview" alt="Prévia do documento" hidden>
+  <small>A leitura acontece no aparelho. Revise valores e parcelas antes de salvar.</small>
+</section>
 <section id="plan" hidden><h2>Simulador de compras</h2><input id="budget" type="number" min="0" placeholder="Orçamento mensal disponível"><input id="price" type="number" min="0" placeholder="Preço total"><input id="parts" type="number" min="1" step="1" value="1"><p id="simulation" role="status"></p><button type="button" id="clearsimulation" class="secondary action-fit">Limpar campos</button><h2>Projeção de parcelas — 12 meses</h2><div id="projection"></div><h2>Planejamento familiar 2027</h2><button type="button" id="syncbutton">Atualizar do Google Planilhas</button><p id="syncstatus" role="status"></p><p id="forecastsummary"></p><div id="forecastlist"></div><small>A consulta ao Google Planilhas é somente leitura. Confira as movimentações das abas nas telas Início e Cartões.</small><small>Estimativa baseada nas parcelas cadastradas, não inclui despesas recorrentes nem receitas futuras.</small><h2>Metas financeiras</h2><div id="goallist"></div>
 <form id="goal"><input id="goalname" required placeholder="Nome da meta"><input id="target" type="number" min=".01" step=".01" required placeholder="Valor desejado"><input id="saved" type="number" min="0" step=".01" value="0" required placeholder="Valor reservado"><div class="form-actions"><button type="submit">Cadastrar meta</button><button type="reset" class="secondary">Limpar campos</button></div></form><small>Simulação sem juros, independente do saldo registrado.</small></section>
 <section id="annual" hidden>

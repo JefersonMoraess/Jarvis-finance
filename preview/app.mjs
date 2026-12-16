@@ -1,9 +1,13 @@
 import { financialInsights, learnCategory } from './analysis.mjs';
 import { readImageText } from './ocr.mjs';
+import { readStatementPdf } from './documents.mjs';
+import { installmentHint, statementDraft } from './statement.mjs';
 import { paymentLabels, readReceipt } from './receipt.mjs';
 import { setupAnnualDashboard } from './annual.mjs';
 
 const U='https://rcuscivxnvdjypxevtnm.supabase.co',K='sb_publishable_GtVROiHZK366GI7lVhziXw_jIYaf-5X',E=x=>document.getElementById(x),money=x=>Number(x).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),today=()=>{let d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};let s,f,rows=[],cats=[],liveForecasts=null;const status=(message,isError=false)=>feedback('status',message,isError);async function req(p,m='GET',b){let h={apikey:K};if(s)h.Authorization='Bearer '+s.access_token;if(b!==undefined)h['Content-Type']='application/json';if(m==='POST'&&p.startsWith('/rest'))h.Prefer='return=representation';let r=await fetch(U+p,{method:m,headers:h,body:b===undefined?undefined:JSON.stringify(b)}),t=await r.text(),d=t?JSON.parse(t):null;if(!r.ok)throw Error(d?.message||d?.msg||d?.error_description||r.status);return d}const db=(t,m='GET',b,q='')=>req('/rest/v1/jarvis_'+t+(q?'?'+q:''),m,b);const pageButtons = [...document.querySelectorAll('[data-page]')];
+const morePages = ['cards', 'plan', 'insights'];
+const pages = [...pageButtons.map(button => button.dataset.page), ...morePages];
 const previousPages = [];
 let activePage = 'home';
 
@@ -13,27 +17,29 @@ function show(page, remember = true) {
     activePage = page;
     window.scrollTo(0, 0);
   }
+  for (const name of pages) E(name).hidden = name !== page;
   for (const button of pageButtons) {
     const selected = button.dataset.page === page;
-    E(button.dataset.page).hidden = !selected;
-    button.setAttribute('aria-current', selected ? 'page' : 'false');
+    const inMore = morePages.includes(page) && button.dataset.page === 'more';
+    button.setAttribute('aria-current', selected || inMore ? 'page' : 'false');
   }
   E('backbar').hidden = previousPages.length === 0;
   if (page === 'annual') annualDashboard.show();
 }
 
 for (const button of pageButtons) button.onclick = () => show(button.dataset.page);
+for (const button of document.querySelectorAll('[data-open]')) button.onclick = () => show(button.dataset.open);
 
 E('back').onclick = () => {
   const page = previousPages.pop();
   if (!page) return;
   show(page, false);
   if (E('backbar').hidden) {
-    pageButtons.find(button => button.dataset.page === page)?.focus({ preventScroll: true });
+    pageButtons.find(button => button.dataset.page === page && !button.closest('[hidden]'))?.focus({ preventScroll: true });
   }
 };
 
-function list(id,a,fn){E(id).replaceChildren();for(let x of a){let p=document.createElement('p');p.textContent=fn(x);E(id).append(p)}if(!a.length)E(id).textContent='Nenhum registro.'}async function load(){let q='family_id=eq.'+f.id;[rows,cats]=await Promise.all([db('transactions','GET',undefined,q+'&order=happened_on.desc&limit=1000'),db('categories','GET',undefined,q)]);let c=E('category');c.replaceChildren(new Option('Outros',''));cats.forEach(x=>c.add(new Option(x.name,x.id)));let cards=await db('cards','GET',undefined,q),inv=await db('invoices','GET',undefined,q);let ic=E('importcard'),previous=ic.value;ic.replaceChildren(new Option('Selecione o cartão',''));cards.forEach(x=>ic.add(new Option(x.name+' '+(x.last_four||''),x.id)));ic.value=previous;list('cardlist',cards,x=>x.name+' · '+(x.institution||'')+' · '+(x.last_four||'')+' · vence dia '+(x.due_day||'—'));list('invoices',inv,x=>x.period_month+' · '+(cards.find(c=>c.id===x.card_id)?.name||'Cartão')+' · Informado: '+money(x.stated_total||0)+' · Registrado: '+money(rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0))+' · Diferença: '+money(Number(x.stated_total||0)-rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0)));render();await planning();renderInsights()}function render(){let a=rows.filter(x=>(x.period_month||x.happened_on).slice(0,7)===E('month').value),i=a.filter(x=>x.kind==='income').reduce((v,x)=>v+Number(x.amount),0),d=a.filter(x=>x.kind==='expense').reduce((v,x)=>v+Number(x.amount),0);E('balance').textContent=money(i-d);E('income').textContent=money(i);E('expense').textContent=money(d);list('history',a,x=>[x.happened_on,x.description,money(x.amount),paymentLabels[x.payment_method]].filter(Boolean).join(' · '))}E('month').onchange=()=>{render();renderInsights()};E('login').onsubmit=async e=>{e.preventDefault();try{s=await req('/auth/v1/token?grant_type=password','POST',{email:E('email').value,password:E('pw').value});let a=await db('families','GET',undefined,'select=id,name&limit=2');if(a.length!==1)throw Error('Área familiar não configurada ou ambígua. Use a versão anterior para configurar o acesso.');f=a[0];await load();E('auth').hidden=true;E('app').hidden=false;E('pw').value='';status('');show('home');syncSheets();}catch{ s=null;status('Não foi possível entrar. Confira seu e-mail, sua senha e o acesso à família.', true);}};E('logout').onclick=async()=>{try{await req('/auth/v1/logout?scope=local','POST')}finally{location.replace('/')}};function form(id, save) {
+function list(id,a,fn){E(id).replaceChildren();for(let x of a){let p=document.createElement('p');p.textContent=fn(x);E(id).append(p)}if(!a.length)E(id).textContent='Nenhum registro.'}async function load(){let q='family_id=eq.'+f.id;[rows,cats]=await Promise.all([db('transactions','GET',undefined,q+'&order=happened_on.desc&limit=1000'),db('categories','GET',undefined,q)]);let c=E('category');c.replaceChildren(new Option('Outros',''));cats.forEach(x=>c.add(new Option(x.name,x.id)));let cards=await db('cards','GET',undefined,q),inv=await db('invoices','GET',undefined,q);let ic=E('importcard'),previous=ic.value;ic.replaceChildren(new Option('Selecione o cartão',''));cards.forEach(x=>ic.add(new Option(x.name+' '+(x.last_four||''),x.id)));ic.value=previous;list('cardlist',cards,x=>x.name+' · '+(x.institution||'')+' · '+(x.last_four||'')+' · vence dia '+(x.due_day||'—'));list('invoices',inv,x=>x.period_month+' · '+(cards.find(c=>c.id===x.card_id)?.name||'Cartão')+' · Informado: '+money(x.stated_total||0)+' · Registrado: '+money(rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0))+' · Diferença: '+money(Number(x.stated_total||0)-rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0)));render();await planning();renderInsights()}function render(){let a=rows.filter(x=>(x.period_month||x.happened_on).slice(0,7)===E('month').value),i=a.filter(x=>x.kind==='income').reduce((v,x)=>v+Number(x.amount),0),d=a.filter(x=>x.kind==='expense').reduce((v,x)=>v+Number(x.amount),0);E('balance').textContent=money(i-d);E('income').textContent=money(i);E('expense').textContent=money(d);list('history',a,x=>[x.happened_on,x.description,money(x.amount),paymentLabels[x.payment_method],x.installment_number&&x.installment_count?'Parcela '+x.installment_number+'/'+x.installment_count:null].filter(Boolean).join(' · '))}E('month').onchange=()=>{render();renderInsights()};E('login').onsubmit=async e=>{e.preventDefault();try{s=await req('/auth/v1/token?grant_type=password','POST',{email:E('email').value,password:E('pw').value});let a=await db('families','GET',undefined,'select=id,name&limit=2');if(a.length!==1)throw Error('Área familiar não configurada ou ambígua. Use a versão anterior para configurar o acesso.');f=a[0];await load();E('auth').hidden=true;E('app').hidden=false;E('pw').value='';status('');show('home');syncSheets();}catch{ s=null;status('Não foi possível entrar. Confira seu e-mail, sua senha e o acesso à família.', true);}};E('logout').onclick=async()=>{try{await req('/auth/v1/logout?scope=local','POST')}finally{location.replace('/')}};function form(id, save) {
   const formElement = E(id);
   const buttons = [...formElement.querySelectorAll('button')];
   let saving = false;
@@ -87,12 +93,14 @@ let objectUrl;
 let candidates = [];
 let importBusy = false;
 const importFields = ['file', 'extract', 'clearimport', 'extracted', 'competence', 'importcard',
-  'invoicetotal', 'invoicedue', 'parse', 'approve', 'receiptlaunch'];
+  'invoicetotal', 'invoicedue', 'parse', 'approve', 'receiptlaunch', 'addreview', 'selectreview'];
 
 function setImportBusy(busy) {
   importBusy = busy;
   for (const id of importFields) E(id).disabled = busy;
-  for (const field of E('review').querySelectorAll('input, select')) field.disabled = busy;
+  for (const row of candidates) {
+    for (const field of row.box.querySelectorAll('input, select')) field.disabled = busy || row.saved;
+  }
   if (!busy) E('receiptlaunch').disabled = !E('extracted').value.trim();
 }
 
@@ -100,6 +108,7 @@ function resetReview() {
   candidates = [];
   E('review').replaceChildren();
   E('approve').hidden = true;
+  E('selectreview').hidden = true;
   feedback('reviewstatus', '');
 }
 
@@ -155,32 +164,6 @@ function feedback(id, message, isError = false) {
   element.textContent = message;
 }
 
-async function readPdfText(file) {
-  const pdf = await import('/preview/vendor/pdf.mjs');
-  pdf.GlobalWorkerOptions.workerSrc = '/preview/vendor/pdf.worker.mjs';
-  const doc = await pdf.getDocument({
-    data: new Uint8Array(await file.arrayBuffer()),
-    isEvalSupported: false,
-    useWasm: false,
-    disableFontFace: true,
-  }).promise;
-  try {
-    if (doc.numPages > 30) throw new Error('O PDF deve ter no máximo 30 páginas.');
-    const pages = [];
-    for (let number = 1; number <= doc.numPages; number++) {
-      feedback('ocrstatus', 'Lendo página ' + number + '…');
-      const page = await doc.getPage(number);
-      const text = await page.getTextContent();
-      pages.push(text.items.map(item => item.str + (item.hasEOL ? '\n' : ' ')).join(''));
-    }
-    const text = pages.join('\n').trim();
-    if (!text) throw new Error('PDF sem texto selecionável. Envie as páginas como imagens.');
-    return text;
-  } finally {
-    await doc.destroy();
-  }
-}
-
 E('extract').onclick = async () => {
   if (importBusy) return;
   const input = E('file');
@@ -193,7 +176,7 @@ E('extract').onclick = async () => {
   try {
     let text;
     if (file.type === 'application/pdf') {
-      text = await readPdfText(file);
+      text = await readStatementPdf(file, message => feedback('ocrstatus', message));
     } else if (file.type.startsWith('image/')) {
       try {
         text = await readImageText(file, progress => feedback('ocrstatus', 'Lendo imagem… ' + progress + '%'));
@@ -207,10 +190,14 @@ E('extract').onclick = async () => {
     E('extracted').value = text;
     E('receiptresult').hidden = !file.type.startsWith('image/');
     if (!E('receiptresult').hidden) renderReceipt();
-    resetReview();
+    if (file.type === 'application/pdf') identifyStatement();
+    else resetReview();
     feedback('ocrstatus', 'Texto extraído. Confira os dados antes de continuar.');
   } catch (error) {
-    feedback('ocrstatus', 'Falha na leitura. ' + error.message, true);
+    const reason = error.name === 'PasswordException'
+      ? 'O PDF está protegido por senha. Abra uma cópia desbloqueada ou envie imagens das páginas.'
+      : error.message;
+    feedback('ocrstatus', 'Falha na leitura. ' + reason, true);
   } finally {
     setImportBusy(false);
   }
@@ -240,8 +227,176 @@ E('receiptlaunch').onclick = () => {
   E('desc').focus();
 };
 
-E('competence').value=today().slice(0,7);E('parse').onclick=()=>{if(importBusy)return;resetReview();let month=E('competence').value;if(!month){feedback('reviewstatus', 'Informe a competência.', true);E('approve').hidden=true;return}for(let line of E('extracted').value.split(/\r?\n/)){let m=line.trim().match(/^(\d{2})[\/.-](\d{2})(?:[\/.-](\d{4}))?\s+(.+?)\s+(?:R\$\s*)?([\d.]+,\d{2})$/);if(!m||/pagamento|estorno|crédito|saldo|total|reembolso/i.test(m[4]))continue;let y=m[3]||month.slice(0,4);if(!m[3]&&Number(m[2])>Number(month.slice(5)))y=String(Number(y)-1);let date=y+'-'+m[2]+'-'+m[1],dt=new Date(date+'T12:00:00');if(isNaN(dt)||dt.toISOString().slice(0,10)!==date)continue;let amount=Number(m[5].replace(/\./g,'').replace(',','.'));if(!(amount>0))continue;let p=m[4].match(/\b(\d{1,2})\s*\/\s*(\d{1,2})\b/);let box=document.createElement('section'),check=document.createElement('input');check.type='checkbox';let label=document.createElement('label');label.textContent='Selecionar despesa';label.prepend(check);box.append(label);function field(type,value){let el=document.createElement('input');el.type=type;el.value=value;box.append(el);return el}let d=field('date',date),desc=field('text',m[4]),v=field('number',amount);v.min='.01';v.step='.01';let cat=document.createElement('select');cat.add(new Option('Outros',''));cats.filter(x=>x.kind!=='income').forEach(x=>cat.add(new Option(x.name,x.id)));let suggestion=suggestCategory(m[4]);let match=cats.find(x=>x.kind!=='income'&&x.name.toLowerCase()===suggestion.toLowerCase());if(match)cat.value=match.id;box.append(cat);let hint=document.createElement('small');hint.textContent='Categoria sugerida: '+suggestion+(match?'':' (cadastre a categoria para utilizá-la)');box.append(hint);let note=document.createElement('small');note.textContent=p?'Parcela sugerida: '+p[0]+' (confira na descrição)':'Sem parcela identificada';box.append(note);E('review').append(box);candidates.push({check,d,desc,v,cat,box})}E('approve').hidden=!candidates.length;feedback('reviewstatus', candidates.length ? candidates.length+' sugestões. Confira datas, valores e total da fatura.' : 'Nenhuma despesa foi identificada. Confira o texto ou use Lançar para registrar a despesa.', !candidates.length)};E('approve').onclick=async()=>{if(importBusy)return;setImportBusy(true);let saved=0,skipped=0;try{let card=E('importcard').value,period=E('competence').value+'-01',total=E('invoicetotal').value;if(!card||!total||!E('competence').value||!candidates.some(x=>x.check.checked))throw Error('Selecione cartão, competência, total e despesas.');let invoices=await db('invoices','GET',undefined,'family_id=eq.'+f.id+'&card_id=eq.'+card+'&period_month=eq.'+period);let invoice=invoices[0];if(invoice&&Number(invoice.stated_total)!==Number(total))throw Error('Já existe fatura com total diferente. Confira antes de importar.');if(!invoice){await db('invoices','POST',{family_id:f.id,card_id:card,period_month:period,stated_total:Number(total),due_date:E('invoicedue').value||null,payment_status:'open',source:'manual review'});invoice=(await db('invoices','GET',undefined,'family_id=eq.'+f.id+'&card_id=eq.'+card+'&period_month=eq.'+period))[0]}if(!invoice)throw Error('Fatura não encontrada.');for(let c of candidates.filter(x=>x.check.checked)){let date=c.d.value,description=c.desc.value.trim(),amount=Number(c.v.value);if(!date||!description||!(amount>0))throw Error('Revise os campos selecionados.');let q='family_id=eq.'+f.id+'&invoice_id=eq.'+invoice.id+'&happened_on=eq.'+date+'&kind=eq.expense&amount=eq.'+amount+'&description=eq.'+encodeURIComponent('"'+description.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"');let existing=await db('transactions','GET',undefined,q);if(existing.length){skipped++;c.check.checked=false;continue}await db('transactions','POST',{family_id:f.id,happened_on:date,description,kind:'expense',amount,category_id:c.cat.value||null,period_month:period,card_id:card,invoice_id:invoice.id,...parcel(description),created_by:s.user.id});saved++;c.check.checked=false;c.box.classList.add('reviewed')}await load();feedback('reviewstatus', saved+' despesas salvas · '+skipped+' possíveis duplicidades ignoradas.')}catch(e){feedback('reviewstatus', saved ? saved+' despesas salvas antes da falha. '+e.message : e.message, true)}finally{setImportBusy(false)}};
-function parcel(d){let m=d.match(/\b(\d{1,2})\s*\/\s*(\d{1,2})\b/);return m&&+m[1]>0&&+m[2]>=+m[1]?{installment_number:+m[1],installment_count:+m[2]}:{}}async function planning(){
+E('competence').value = today().slice(0, 7);
+
+function reviewField(box, label, type, value, attributes = {}) {
+  const group = document.createElement('label');
+  group.textContent = label;
+  const input = document.createElement('input');
+  input.type = type;
+  Object.assign(input, attributes);
+  input.value = value ?? '';
+  group.append(input);
+  box.append(group);
+  return input;
+}
+
+function appendReview(row) {
+  const box = document.createElement('article');
+  box.className = 'review-card';
+  const header = document.createElement('label');
+  header.className = 'review-checkbox';
+  const check = document.createElement('input');
+  check.type = 'checkbox';
+  const name = row.description || 'Novo lançamento';
+  header.append(check, document.createTextNode(name));
+  box.append(header);
+  const fields = document.createElement('div');
+  fields.className = 'review-fields';
+  const date = reviewField(fields, 'Data', 'date', row.date);
+  const amount = reviewField(fields, 'Valor (R$)', 'number', row.amount, { min: '.01', step: '.01' });
+  const description = reviewField(box, 'Descrição', 'text', row.description);
+  const number = reviewField(fields, 'Parcela atual', 'number', row.installmentNumber, { min: '1', step: '1' });
+  const count = reviewField(fields, 'Total de parcelas', 'number', row.installmentCount, { min: '2', step: '1' });
+  const category = document.createElement('select');
+  category.add(new Option('Sem categoria', ''));
+  const expenseCategories = cats.filter(item => item.kind !== 'income');
+  for (const item of expenseCategories) category.add(new Option(item.name, item.id));
+  if (row.description) {
+    const suggested = suggestCategory(row.description);
+    category.value = expenseCategories.find(item => item.name.toLowerCase() === suggested.toLowerCase())?.id ?? '';
+  }
+  const categoryLabel = document.createElement('label');
+  categoryLabel.textContent = 'Categoria';
+  categoryLabel.append(category);
+  box.append(fields, categoryLabel);
+  E('review').append(box);
+  candidates.push({ box, check, date, amount, description, number, count, category, saved: false });
+  E('approve').hidden = false;
+  E('selectreview').hidden = false;
+}
+
+function identifyStatement() {
+  resetReview();
+  const month = E('competence').value;
+  if (!month) {
+    feedback('reviewstatus', 'Informe o mês da fatura para identificar as datas.', true);
+    return;
+  }
+  const draft = statementDraft(E('extracted').value, month);
+  if (draft.total !== null && E('invoicetotal').value === '') E('invoicetotal').value = draft.total.toFixed(2);
+  for (const row of draft.rows) appendReview(row);
+  const quantity = draft.rows.length;
+  const message = quantity === 1 ? '1 lançamento para revisar.' : quantity + ' lançamentos para revisar.';
+  feedback('reviewstatus', quantity ? message :
+    'Nenhum lançamento identificado. Abra o texto extraído para conferir ou adicione uma linha manualmente.', !quantity);
+}
+
+E('parse').onclick = () => {
+  if (!importBusy) identifyStatement();
+};
+
+E('addreview').onclick = () => {
+  if (!importBusy) {
+    appendReview({ date: '', description: '' });
+    feedback('reviewstatus', 'Nova linha adicionada à revisão.');
+    candidates.at(-1).description.focus();
+  }
+};
+
+E('selectreview').onclick = () => {
+  const available = candidates.filter(row => !row.saved);
+  const select = available.some(row => !row.check.checked);
+  for (const row of available) row.check.checked = select;
+};
+
+function reviewedTransaction(row) {
+  const description = row.description.value.trim();
+  const amount = Number(row.amount.value);
+  const number = Number(row.number.value);
+  const count = Number(row.count.value);
+  if (!description || !row.date.value || !row.date.validity.valid || !(amount > 0) || !row.amount.validity.valid) {
+    throw new Error('Confira a data, a descrição e o valor dos lançamentos selecionados.');
+  }
+  if ((row.number.value || row.count.value) &&
+      (!Number.isInteger(number) || !Number.isInteger(count) || number < 1 || count < 2 || number > count)) {
+    throw new Error('Confira a parcela atual e o total de parcelas. Para compras à vista, deixe os dois campos vazios.');
+  }
+  return {
+    happened_on: row.date.value,
+    description,
+    amount,
+    category_id: row.category.value || null,
+    installment_number: number || null,
+    installment_count: count || null,
+  };
+}
+
+E('approve').onclick = async () => {
+  if (importBusy) return;
+  setImportBusy(true);
+  let saved = 0;
+  let skipped = 0;
+  try {
+    const card = E('importcard').value;
+    const month = E('competence').value;
+    const total = E('invoicetotal').value;
+    const selected = candidates.filter(row => !row.saved && row.check.checked);
+    if (!card || !month || !total || !E('invoicetotal').validity.valid || !selected.length) {
+      throw new Error('Selecione o cartão, informe a competência e o total da fatura, e marque as despesas.');
+    }
+    const transactions = selected.map(reviewedTransaction);
+    const period = month + '-01';
+    const invoiceQuery = new URLSearchParams({ family_id: 'eq.' + f.id, card_id: 'eq.' + card, period_month: 'eq.' + period });
+    let [invoice] = await db('invoices', 'GET', undefined, invoiceQuery.toString());
+    if (invoice && Number(invoice.stated_total) !== Number(total)) {
+      throw new Error('Já existe fatura com um total diferente para esse cartão e mês.');
+    }
+    if (!invoice) {
+      [invoice] = await db('invoices', 'POST', {
+        family_id: f.id, card_id: card, period_month: period,
+        stated_total: Number(total), due_date: E('invoicedue').value || null,
+        payment_status: 'open', source: 'manual review',
+      });
+    }
+    if (!invoice?.id) throw new Error('Não foi possível identificar a fatura.');
+
+    for (const [index, transaction] of transactions.entries()) {
+      const duplicateQuery = new URLSearchParams({
+        family_id: 'eq.' + f.id, invoice_id: 'eq.' + invoice.id,
+        happened_on: 'eq.' + transaction.happened_on, kind: 'eq.expense',
+        amount: 'eq.' + transaction.amount, description: 'eq.' + JSON.stringify(transaction.description),
+      });
+      const existing = await db('transactions', 'GET', undefined, duplicateQuery.toString());
+      if (existing.length) skipped++;
+      else {
+        await db('transactions', 'POST', {
+          ...transaction, family_id: f.id, kind: 'expense', period_month: period,
+          card_id: card, invoice_id: invoice.id, payment_method: 'card', created_by: s.user.id,
+        });
+        saved++;
+      }
+      const candidate = selected[index];
+      candidate.saved = true;
+      candidate.check.checked = false;
+      candidate.box.classList.add('reviewed');
+    }
+    await load();
+    feedback('reviewstatus', saved + ' despesas salvas · ' + skipped + ' possíveis duplicidades ignoradas.');
+  } catch (error) {
+    feedback('reviewstatus', saved ? saved + ' despesas salvas antes da falha. ' + error.message : error.message, true);
+  } finally {
+    setImportBusy(false);
+  }
+};
+
+function installmentDescription(description) {
+  if (!installmentHint(description).installmentNumber) return description.trim();
+  return description.replace(/\b(?:parc(?:ela)?[ .:-]*)?\d{1,2}\s*(?:\/|de)\s*\d{1,2}\b/i, '')
+    .replace(/\s+/g, ' ').trim();
+}
+
+async function planning(){
   if (savedForecasts === null) {
     try {
       const forecasts = await db('forecasts','GET',undefined,'family_id=eq.'+f.id+'&order=period_month.asc');
@@ -261,7 +416,7 @@ function parcel(d){let m=d.match(/\b(\d{1,2})\s*\/\s*(\d{1,2})\b/);return m&&+m[
       feedback('forecastsummary', 'Projeção gravada indisponível.', true);
     }
   }
-  let goals=await db('goals','GET',undefined,'family_id=eq.'+f.id);list('goallist',goals,x=>x.name+' · '+money(x.saved_amount)+' de '+money(x.target_amount));let now=today().slice(0,7),months=Array.from({length:12},(_,i)=>{let d=new Date(now+'-01T12:00:00');d.setMonth(d.getMonth()+i);return {month:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),total:0}});let latest=new Map();for(let x of rows){if(x.kind!=='expense'||!x.installment_count||!x.installment_number)continue;let k=[x.card_id||'',x.description.replace(/\b\d{1,2}\s*\/\s*\d{1,2}\b/g,'').trim(),x.amount,x.installment_count].join('|');let old=latest.get(k);if(!old||x.installment_number>old.installment_number)latest.set(k,x)}for(let x of latest.values()){let base=(x.period_month||x.happened_on).slice(0,7);for(let i=1;i<=x.installment_count-x.installment_number;i++){let d=new Date(base+'-01T12:00:00');d.setMonth(d.getMonth()+i);let m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');let row=months.find(z=>z.month===m);if(row)row.total+=Number(x.amount)}}list('projection',months,x=>x.month+' · '+money(x.total))}form('goal',()=>db('goals','POST',{family_id:f.id,name:E('goalname').value,target_amount:Number(E('target').value),saved_amount:Number(E('saved').value)}));
+  let goals=await db('goals','GET',undefined,'family_id=eq.'+f.id);list('goallist',goals,x=>x.name+' · '+money(x.saved_amount)+' de '+money(x.target_amount));let now=today().slice(0,7),months=Array.from({length:12},(_,i)=>{let d=new Date(now+'-01T12:00:00');d.setMonth(d.getMonth()+i);return {month:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),total:0}});let latest=new Map();for(let x of rows){if(x.kind!=='expense'||!x.installment_count||!x.installment_number)continue;let k=[x.card_id||'',installmentDescription(x.description),x.amount,x.installment_count].join('|');let old=latest.get(k);if(!old||x.installment_number>old.installment_number)latest.set(k,x)}for(let x of latest.values()){let base=(x.period_month||x.happened_on).slice(0,7);for(let i=1;i<=x.installment_count-x.installment_number;i++){let d=new Date(base+'-01T12:00:00');d.setMonth(d.getMonth()+i);let m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');let row=months.find(z=>z.month===m);if(row)row.total+=Number(x.amount)}}list('projection',months,x=>x.month+' · '+money(x.total))}form('goal',()=>db('goals','POST',{family_id:f.id,name:E('goalname').value,target_amount:Number(E('target').value),saved_amount:Number(E('saved').value)}));
 function suggestCategory(d){const learned=learnCategory(d,rows,cats);if(learned)return learned;let rules=[[/netflix|spotify|crunchyroll|google one|chatgpt/i,'Assinaturas'],[/supermercado|unisuper|atacad[aã]o/i,'Supermercado'],[/posto|combust[ií]vel|uber/i,'Transporte'],[/farm[aá]cia|drogaria/i,'Saúde'],[/pet shop|recanto do gato/i,'Pet'],[/playstation|xbox|steam/i,'Games'],[/kabum|samsung|celltronics/i,'Eletrônicos'],[/restaurante|piatto|kalzone|arcos dourados/i,'Alimentação'],[/escola|faculdade/i,'Educação']];return rules.find(x=>x[0].test(d))?.[1]||'Outros'}
 
 
