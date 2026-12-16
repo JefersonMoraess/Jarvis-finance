@@ -39,7 +39,7 @@ E('back').onclick = () => {
   }
 };
 
-function list(id,a,fn){E(id).replaceChildren();for(let x of a){let p=document.createElement('p');p.textContent=fn(x);E(id).append(p)}if(!a.length)E(id).textContent='Nenhum registro.'}async function load(){let q='family_id=eq.'+f.id;[rows,cats]=await Promise.all([db('transactions','GET',undefined,q+'&order=happened_on.desc&limit=1000'),db('categories','GET',undefined,q)]);let c=E('category');c.replaceChildren(new Option('Outros',''));cats.forEach(x=>c.add(new Option(x.name,x.id)));let cards=await db('cards','GET',undefined,q),inv=await db('invoices','GET',undefined,q);let ic=E('importcard'),previous=ic.value;ic.replaceChildren(new Option('Selecione o cartão',''));cards.forEach(x=>ic.add(new Option(x.name+' '+(x.last_four||''),x.id)));ic.value=previous;list('cardlist',cards,x=>x.name+' · '+(x.institution||'')+' · '+(x.last_four||'')+' · vence dia '+(x.due_day||'—'));list('invoices',inv,x=>x.period_month+' · '+(cards.find(c=>c.id===x.card_id)?.name||'Cartão')+' · Informado: '+money(x.stated_total||0)+' · Registrado: '+money(rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0))+' · Diferença: '+money(Number(x.stated_total||0)-rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0)));render();await planning();renderInsights()}function render(){let a=rows.filter(x=>(x.period_month||x.happened_on).slice(0,7)===E('month').value),i=a.filter(x=>x.kind==='income').reduce((v,x)=>v+Number(x.amount),0),d=a.filter(x=>x.kind==='expense').reduce((v,x)=>v+Number(x.amount),0);E('balance').textContent=money(i-d);E('income').textContent=money(i);E('expense').textContent=money(d);list('history',a,x=>[x.happened_on,x.description,money(x.amount),paymentLabels[x.payment_method],x.installment_number&&x.installment_count?'Parcela '+x.installment_number+'/'+x.installment_count:null].filter(Boolean).join(' · '))}E('month').onchange=()=>{render();renderInsights()};E('login').onsubmit=async e=>{e.preventDefault();try{s=await req('/auth/v1/token?grant_type=password','POST',{email:E('email').value,password:E('pw').value});let a=await db('families','GET',undefined,'select=id,name&limit=2');if(a.length!==1)throw Error('Área familiar não configurada ou ambígua. Use a versão anterior para configurar o acesso.');f=a[0];await load();E('auth').hidden=true;E('app').hidden=false;E('pw').value='';status('');show('home');syncSheets();}catch{ s=null;status('Não foi possível entrar. Confira seu e-mail, sua senha e o acesso à família.', true);}};E('logout').onclick=async()=>{try{await req('/auth/v1/logout?scope=local','POST')}finally{location.replace('/')}};function form(id, save) {
+function list(id,a,fn){E(id).replaceChildren();for(let x of a){let p=document.createElement('p');p.textContent=fn(x);E(id).append(p)}if(!a.length)E(id).textContent='Nenhum registro.'}async function load(){let q='family_id=eq.'+f.id;[rows,cats]=await Promise.all([db('transactions','GET',undefined,q+'&order=happened_on.desc&limit=1000'),db('categories','GET',undefined,q)]);let c=E('category');c.replaceChildren(new Option('Outros',''));cats.forEach(x=>c.add(new Option(x.name,x.id)));let cards=await db('cards','GET',undefined,q),inv=await db('invoices','GET',undefined,q);let ic=E('importcard'),previous=ic.value;ic.replaceChildren(new Option('Selecione o cartão',''));cards.forEach(x=>{const option=new Option(x.name+' '+(x.last_four||''),x.id);option.dataset.lastFour=x.last_four||'';ic.add(option)});ic.value=previous;list('cardlist',cards,x=>x.name+' · '+(x.institution||'')+' · '+(x.last_four||'')+' · vence dia '+(x.due_day||'—'));list('invoices',inv,x=>x.period_month+' · '+(cards.find(c=>c.id===x.card_id)?.name||'Cartão')+' · Informado: '+money(x.stated_total||0)+' · Registrado: '+money(rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0))+' · Diferença: '+money(Number(x.stated_total||0)-rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0)));render();await planning();renderInsights()}function render(){let a=rows.filter(x=>(x.period_month||x.happened_on).slice(0,7)===E('month').value),i=a.filter(x=>x.kind==='income').reduce((v,x)=>v+Number(x.amount),0),d=a.filter(x=>x.kind==='expense').reduce((v,x)=>v+Number(x.amount),0);E('balance').textContent=money(i-d);E('income').textContent=money(i);E('expense').textContent=money(d);list('history',a,x=>[x.happened_on,x.description,money(x.amount),paymentLabels[x.payment_method],x.installment_number&&x.installment_count?'Parcela '+x.installment_number+'/'+x.installment_count:null].filter(Boolean).join(' · '))}E('month').onchange=()=>{render();renderInsights()};E('login').onsubmit=async e=>{e.preventDefault();try{s=await req('/auth/v1/token?grant_type=password','POST',{email:E('email').value,password:E('pw').value});let a=await db('families','GET',undefined,'select=id,name&limit=2');if(a.length!==1)throw Error('Área familiar não configurada ou ambígua. Use a versão anterior para configurar o acesso.');f=a[0];await load();E('auth').hidden=true;E('app').hidden=false;E('pw').value='';status('');show('home');syncSheets();}catch{ s=null;status('Não foi possível entrar. Confira seu e-mail, sua senha e o acesso à família.', true);}};E('logout').onclick=async()=>{try{await req('/auth/v1/logout?scope=local','POST')}finally{location.replace('/')}};function form(id, save) {
   const formElement = E(id);
   const buttons = [...formElement.querySelectorAll('button')];
   let saving = false;
@@ -92,8 +92,11 @@ E('month').value = today().slice(0, 7);
 let objectUrl;
 let candidates = [];
 let importBusy = false;
-const importFields = ['file', 'extract', 'clearimport', 'extracted', 'competence', 'importcard',
-  'invoicetotal', 'invoicedue', 'parse', 'approve', 'receiptlaunch', 'addreview', 'selectreview'];
+let documents = [];
+let activeDocument = -1;
+const invoiceFields = ['competence', 'importcard', 'invoicetotal', 'invoicedue'];
+const importFields = ['file', 'extract', 'clearimport', 'extracted', 'documentpicker',
+  ...invoiceFields, 'parse', 'approve', 'receiptlaunch', 'addreview', 'selectreview'];
 
 function setImportBusy(busy) {
   importBusy = busy;
@@ -123,23 +126,99 @@ function resetDocument() {
   E('preview').removeAttribute('src');
 }
 
-E('file').onchange = () => {
-  const file = E('file').files[0];
+function describeDocument(entry) {
+  if (entry.error) return 'falha na leitura';
+  if (entry.text === undefined) return 'aguardando leitura';
+  if (entry.quantity) return entry.quantity + (entry.quantity === 1 ? ' lançamento' : ' lançamentos');
+  return 'texto disponível';
+}
+
+function renderDocumentPicker() {
+  const picker = E('documentpicker');
+  picker.replaceChildren(...documents.map((entry, index) =>
+    new Option(entry.file.name + ' · ' + describeDocument(entry), String(index))));
+  picker.value = String(activeDocument);
+  picker.hidden = documents.length < 2;
+  E('documentlabel').hidden = picker.hidden;
+  const complete = documents.filter(entry => entry.text !== undefined).length;
+  const failure = documents.filter(entry => entry.error).length;
+  const failed = failure ? ' · ' + failure + (failure === 1 ? ' requer atenção' : ' requerem atenção') : '';
+  feedback('importsummary', picker.hidden ? '' : complete + ' de ' + documents.length + ' documentos analisados' + failed, failure > 0);
+}
+
+function rememberDocument() {
+  const entry = documents[activeDocument];
+  if (!entry) return;
+  entry.fields = Object.fromEntries(invoiceFields.map(id => [id, E(id).value]));
+  const reviewStatus = E('reviewstatus');
+  entry.view = {
+    text: E('extracted').value,
+    receipt: !E('receiptresult').hidden,
+    message: reviewStatus.textContent,
+    error: reviewStatus.classList.contains('feedback-error'),
+    rows: candidates.map(row => ({
+      ...row.metadata,
+      date: row.date.value, amount: row.amount.value, description: row.description.value,
+      installmentNumber: row.number.value, installmentCount: row.count.value,
+      categoryId: row.category.value, checked: row.check.checked, saved: row.saved,
+    })),
+  };
+}
+
+function openDocument(index) {
   resetDocument();
-  E('filename').textContent = file?.name ?? '';
-  if (file?.type.startsWith('image/')) {
-    objectUrl = URL.createObjectURL(file);
+  activeDocument = index;
+  const entry = documents[index];
+  E('filename').textContent = entry?.file.name ?? '';
+  for (const id of invoiceFields) {
+    E(id).value = entry?.fields?.[id] ?? (id === 'competence' ? today().slice(0, 7) : '');
+  }
+  renderDocumentPicker();
+  if (!entry) return;
+  if (entry.kind === 'image') {
+    objectUrl = URL.createObjectURL(entry.file);
     E('preview').src = objectUrl;
     E('preview').hidden = false;
   }
+  if (entry.error) feedback('ocrstatus', 'Falha na leitura. ' + entry.error, true);
+  else if (entry.text !== undefined) feedback('ocrstatus', 'Documento lido. Confira os dados antes de salvar.');
+  if (entry.view) {
+    E('extracted').value = entry.view.text;
+    E('receiptresult').hidden = !entry.view.receipt;
+    if (entry.view.receipt) renderReceipt();
+    for (const row of entry.view.rows) appendReview(row);
+    feedback('reviewstatus', entry.view.message, entry.view.error);
+    return;
+  }
+  if (entry.text === undefined) return;
+  E('extracted').value = entry.text;
+  const draft = statementDraft(entry.text, E('competence').value);
+  if (entry.kind === 'pdf' || draft.statementLike) identifyStatement();
+  else {
+    E('receiptresult').hidden = false;
+    renderReceipt();
+  }
+}
+
+E('documentpicker').onchange = () => {
+  if (importBusy) return;
+  rememberDocument();
+  openDocument(Number(E('documentpicker').value));
+};
+
+E('file').onchange = () => {
+  documents = [...E('file').files].map(file => ({
+    file,
+    kind: file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? 'pdf' :
+      file.type.startsWith('image/') || /\.(?:jpe?g|png|webp|bmp|tiff?)$/i.test(file.name) ? 'image' : 'other',
+  }));
+  openDocument(documents.length ? 0 : -1);
 };
 
 E('clearimport').onclick = () => {
   if (importBusy) return;
   E('file').value = '';
   E('file').onchange();
-  E('competence').value = today().slice(0, 7);
-  for (const id of ['importcard', 'invoicetotal', 'invoicedue']) E(id).value = '';
   E('file').focus();
 };
 
@@ -166,39 +245,34 @@ function feedback(id, message, isError = false) {
 
 E('extract').onclick = async () => {
   if (importBusy) return;
-  const input = E('file');
-  const file = input.files[0];
-  if (!file) return feedback('ocrstatus', 'Escolha uma foto, um print ou um PDF.', true);
-  if (file.size > 15 * 1024 * 1024) return feedback('ocrstatus', 'O arquivo deve ter até 15 MB.', true);
-
+  if (!documents.length) return feedback('ocrstatus', 'Escolha pelo menos uma foto, print ou PDF.', true);
+  rememberDocument();
   setImportBusy(true);
-  feedback('ocrstatus', 'Carregando leitor no aparelho…');
   try {
-    let text;
-    if (file.type === 'application/pdf') {
-      text = await readStatementPdf(file, message => feedback('ocrstatus', message));
-    } else if (file.type.startsWith('image/')) {
+    for (const [index, entry] of documents.entries()) {
+      if (entry.text !== undefined) continue;
+      entry.error = '';
+      const progress = message => feedback('ocrstatus', 'Arquivo ' + (index + 1) + '/' + documents.length + ' · ' + message);
+      progress('Carregando leitor no aparelho…');
       try {
-        text = await readImageText(file, progress => feedback('ocrstatus', 'Lendo imagem… ' + progress + '%'));
-      } catch {
-        throw new Error('Confira se a imagem abre na galeria e tente novamente com um JPG ou PNG.');
+        if (entry.file.size > 15 * 1024 * 1024) throw new Error('O arquivo deve ter até 15 MB.');
+        if (entry.kind === 'pdf') entry.text = await readStatementPdf(entry.file, progress);
+        else if (entry.kind === 'image') {
+          const text = await readImageText(entry.file, percent => progress('Lendo imagem… ' + percent + '%'));
+          if (!text) throw new Error('Nenhum texto legível. Envie uma imagem mais nítida.');
+          entry.text = text;
+        } else throw new Error('Use uma foto, print ou PDF.');
+        entry.quantity = statementDraft(entry.text, entry.fields?.competence || today().slice(0, 7)).rows.length;
+        entry.view = null;
+      } catch (error) {
+        entry.error = error.name === 'PasswordException'
+          ? 'O PDF está protegido por senha. Envie uma cópia desbloqueada ou imagens das páginas.'
+          : error.message;
       }
-      if (!text) throw new Error('Nenhum texto foi encontrado. Tente um print mais nítido ou cole o texto abaixo.');
-    } else {
-      throw new Error('Use uma imagem ou um PDF.');
+      renderDocumentPicker();
     }
-    E('extracted').value = text;
-    E('receiptresult').hidden = !file.type.startsWith('image/');
-    if (!E('receiptresult').hidden) renderReceipt();
-    if (file.type === 'application/pdf') identifyStatement();
-    else resetReview();
-    feedback('ocrstatus', 'Texto extraído. Confira os dados antes de continuar.');
-  } catch (error) {
-    const reason = error.name === 'PasswordException'
-      ? 'O PDF está protegido por senha. Abra uma cópia desbloqueada ou envie imagens das páginas.'
-      : error.message;
-    feedback('ocrstatus', 'Falha na leitura. ' + reason, true);
   } finally {
+    openDocument(activeDocument);
     setImportBusy(false);
   }
 };
@@ -249,6 +323,7 @@ function appendReview(row) {
   const check = document.createElement('input');
   check.type = 'checkbox';
   const name = row.description || 'Novo lançamento';
+  check.checked = Boolean(row.checked);
   header.append(check, document.createTextNode(name));
   box.append(header);
   const fields = document.createElement('div');
@@ -262,16 +337,41 @@ function appendReview(row) {
   category.add(new Option('Sem categoria', ''));
   const expenseCategories = cats.filter(item => item.kind !== 'income');
   for (const item of expenseCategories) category.add(new Option(item.name, item.id));
-  if (row.description) {
+  if (row.categoryId !== undefined) category.value = row.categoryId;
+  else if (row.description) {
     const suggested = suggestCategory(row.description);
-    category.value = expenseCategories.find(item => item.name.toLowerCase() === suggested.toLowerCase())?.id ?? '';
+    category.value = expenseCategories.find(item => item.name.localeCompare(row.documentCategory ?? '', 'pt-BR', { sensitivity: 'base' }) === 0)?.id ??
+      expenseCategories.find(item => item.name.toLowerCase() === suggested.toLowerCase())?.id ?? '';
   }
   const categoryLabel = document.createElement('label');
   categoryLabel.textContent = 'Categoria';
   categoryLabel.append(category);
   box.append(fields, categoryLabel);
+  const source = [row.documentCategory, row.location, row.cardLastFour ? 'Cartão final ' + row.cardLastFour : ''].filter(Boolean);
+  if (source.length) {
+    const note = document.createElement('small');
+    note.textContent = source.join(' · ');
+    box.append(note);
+  }
+  const fieldsToCheck = [
+    row.inferredYear ? 'Ano sugerido' : '',
+    row.reviewDate ? 'Data a conferir' : '',
+    row.amount === null || row.amount === '' ? 'Valor a conferir' : '',
+  ].filter(Boolean);
+  if (fieldsToCheck.length) {
+    const hint = document.createElement('small');
+    hint.className = 'review-warning';
+    hint.textContent = fieldsToCheck.join(' · ');
+    box.append(hint);
+  }
+  if (row.saved) box.classList.add('reviewed');
   E('review').append(box);
-  candidates.push({ box, check, date, amount, description, number, count, category, saved: false });
+  const metadata = {
+    documentCategory: row.documentCategory, location: row.location, cardLastFour: row.cardLastFour,
+    inferredYear: row.inferredYear, reviewDate: row.reviewDate,
+  };
+  candidates.push({ box, check, date, amount, description, number, count, category, metadata, saved: Boolean(row.saved) });
+  if (row.saved) for (const control of box.querySelectorAll('input, select')) control.disabled = true;
   E('approve').hidden = false;
   E('selectreview').hidden = false;
 }
@@ -285,10 +385,16 @@ function identifyStatement() {
   }
   const draft = statementDraft(E('extracted').value, month);
   if (draft.total !== null && E('invoicetotal').value === '') E('invoicetotal').value = draft.total.toFixed(2);
+  if (draft.cardEndings.length === 1 && !E('importcard').value) {
+    const matches = [...E('importcard').options].filter(option => option.dataset.lastFour === draft.cardEndings[0]);
+    if (matches.length === 1) E('importcard').value = matches[0].value;
+  }
   for (const row of draft.rows) appendReview(row);
   const quantity = draft.rows.length;
   const message = quantity === 1 ? '1 lançamento para revisar.' : quantity + ' lançamentos para revisar.';
-  feedback('reviewstatus', quantity ? message :
+  const cardsHint = draft.cardEndings.length > 1 ? ' Há mais de um cartão. Selecione um cartão e revise apenas as compras correspondentes.' :
+    draft.cardEndings.length === 1 && !E('importcard').value ? ' Confira o cartão final ' + draft.cardEndings[0] + '.' : '';
+  feedback('reviewstatus', quantity ? message + cardsHint :
     'Nenhum lançamento identificado. Abra o texto extraído para conferir ou adicione uma linha manualmente.', !quantity);
 }
 
@@ -329,6 +435,7 @@ function reviewedTransaction(row) {
     category_id: row.category.value || null,
     installment_number: number || null,
     installment_count: count || null,
+    note: [row.metadata.documentCategory, row.metadata.location].filter(Boolean).join(' · ') || null,
   };
 }
 
@@ -344,6 +451,10 @@ E('approve').onclick = async () => {
     const selected = candidates.filter(row => !row.saved && row.check.checked);
     if (!card || !month || !total || !E('invoicetotal').validity.valid || !selected.length) {
       throw new Error('Selecione o cartão, informe a competência e o total da fatura, e marque as despesas.');
+    }
+    const chosenEnding = E('importcard').selectedOptions[0]?.dataset.lastFour;
+    if (chosenEnding && selected.some(row => row.metadata.cardLastFour && row.metadata.cardLastFour !== chosenEnding)) {
+      throw new Error('Alguns lançamentos marcados pertencem a outro cartão. Confira o final do cartão de cada compra.');
     }
     const transactions = selected.map(reviewedTransaction);
     const period = month + '-01';

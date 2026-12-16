@@ -44,10 +44,11 @@
 <section id="import" hidden>
   <h2>Importar documentos</h2>
   <div class="document-picker">
-    <label for="file">Fatura em PDF, foto ou print</label>
-    <input id="file" type="file" accept="application/pdf,image/*">
+    <label for="file">PDFs, fotos ou prints</label>
+    <input id="file" type="file" accept="application/pdf,image/*" multiple>
     <p id="filename"></p>
-    <div class="form-actions"><button type="button" id="extract">Ler documento</button><button type="button" id="clearimport" class="secondary">Limpar campos</button></div>
+    <label for="documentpicker" id="documentlabel" hidden>Documento em revisão</label><select id="documentpicker" hidden></select><p id="importsummary" role="status"></p>
+    <div class="form-actions"><button type="button" id="extract">Analisar documentos</button><button type="button" id="clearimport" class="secondary">Limpar campos</button></div>
     <p id="ocrstatus" role="status"></p>
   </div>
   <div id="receiptresult" hidden class="receipt-result">

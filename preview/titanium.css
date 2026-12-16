@@ -221,3 +221,5 @@ section h2 { letter-spacing: -.02em; font-size: 1.32rem; }
   .home-actions { gap: .4rem; }
   .home-actions button { font-size: .76rem; }
 }
+
+.review-warning { display: block; color: #a51d26; font-weight: 750; margin-top: .3rem; }
