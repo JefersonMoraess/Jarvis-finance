@@ -1,3 +1,6 @@
+import { addGlyphCandidates, amountGlyphs } from './amount-glyphs.mjs';
+import { confirmUniqueRead, printedCardTotal } from './reconcile-amounts.mjs';
+
 export function columnRanges({ data, width, height }) {
   if (width < 600 || width < height * .9) return [];
   const upper = Math.floor(height * .03);
@@ -102,7 +105,7 @@ function standardAmount(value) {
   return /^(?:\d{1,3}(?:\.\d{3})+|\d+)[,.]\d{2}-?$/.test(compact) ? compact : null;
 }
 
-async function readNumberCell(source, reader, left, right, top, bottom, binary = true) {
+async function readNumberCell(source, reader, left, right, top, bottom, binary = true, format = 'number', mode = '7') {
   const x = source.left + Math.floor(left / source.scaleX);
   const y = Math.ceil(top / source.scaleY);
   const width = Math.ceil(right / source.scaleX) - Math.floor(left / source.scaleX);
@@ -125,15 +128,15 @@ async function readNumberCell(source, reader, left, right, top, bottom, binary =
       }
       context.putImageData(raster, 0, 0);
     }
-    return await reader.readSingleNumber(field);
+    return await reader.readSingleNumber(field, format, mode);
   } finally {
     field.width = 0;
   }
 }
 
-async function readRuledColumn(canvas, rules, original, reader, source) {
+async function readRuledColumn(canvas, rules, original, reader, source, alternate) {
   const bands = tableBands(rules, canvas.width, canvas.height);
-  if (!bands.length || !original.lines.length) return original.text;
+  if (!bands.length || !original.lines.length) return { text: original.text };
   const dateWidth = Math.round(canvas.width * .15);
   const amountStart = Math.round(canvas.width * .80);
   const merchantEnd = Math.round(canvas.width * .845);
@@ -158,6 +161,9 @@ async function readRuledColumn(canvas, rules, original, reader, source) {
 
   const words = original.lines.flatMap(line => line.words);
   const recognized = [];
+  const native = canvasAt(Math.round(canvas.width / source.scaleX), source.bitmap.height);
+  const nativeContext = native.getContext('2d', { willReadFrequently: true });
+  nativeContext.drawImage(source.bitmap, source.left, 0, native.width, native.height, 0, 0, native.width, native.height);
   for (const { top, span } of bands) {
     const middle = top + span * .6;
     const description = wordsIn(words, top, middle, dateWidth, merchantEnd);
@@ -166,34 +172,47 @@ async function readRuledColumn(canvas, rules, original, reader, source) {
     const rawAmount = wordsIn(digits, top, middle, amountTarget, Infinity);
     const bottom = top + span * .79;
     let date = standardDate(dateText) ?? standardDate(wordsIn(words, top, middle, 0, dateWidth));
-    if (!date) date = standardDate(await readNumberCell(source, reader, 0, dateWidth, top, bottom));
-    if (!date) date = standardDate(await readNumberCell(source, reader, 0, dateWidth, top, bottom, false));
+    if (!date) date = standardDate(await readNumberCell(source, reader, 0, dateWidth, top, bottom, true, 'date'));
+    if (!date) date = standardDate(await readNumberCell(source, reader, 0, dateWidth, top, bottom, false, 'date'));
+    if (!date) date = standardDate(await readNumberCell(source, await alternate(), 0, dateWidth, top, bottom, false, 'date'));
+    if (!date) date = standardDate(await readNumberCell(source, await alternate(), 0, dateWidth, top, middle, true, 'date', '13'));
     const laneAmount = standardAmount(rawAmount);
     const bodyAmount = standardAmount(wordsIn(words, top, middle, merchantEnd, Infinity));
     const cell = standardAmount(await readNumberCell(source, reader, amountStart, canvas.width, top, bottom));
+    const observations = [laneAmount, bodyAmount, cell].filter(Boolean);
     let amount = cell && (cell === laneAmount || cell === bodyAmount) ? cell : null;
     if (!amount) {
-      const alternative = standardAmount(await readNumberCell(source, reader, amountStart, canvas.width, top, bottom, false));
-      const clipped = cell && alternative && cell !== alternative &&
-        (cell.endsWith(alternative) || alternative.endsWith(cell));
-      if (!clipped) {
-        amount = alternative && [cell, laneAmount, bodyAmount].includes(alternative) ? alternative : null;
-        if (!amount && laneAmount && laneAmount === bodyAmount) amount = laneAmount;
-      }
+      const second = standardAmount(await readNumberCell(source, reader, amountStart, canvas.width, top, bottom, false));
+      const independent = standardAmount(await readNumberCell(source, await alternate(), amountStart, canvas.width, top, bottom, false));
+      const confirmed = independent && [cell, second, laneAmount, bodyAmount].includes(independent);
+      const trusted = confirmed ? independent : second && observations.includes(second) ? second : laneAmount === bodyAmount ? laneAmount : null;
+      if (trusted && ![cell, second, independent].some(value => value && value !== trusted && value.endsWith(trusted))) amount = trusted;
+      observations.push(...[second, independent].filter(Boolean));
     }
-    if (!date && !amount && !dateText && !rawAmount) continue;
+    if (!date && !amount && !dateText && !rawAmount && !observations.length) continue;
     const detail = wordsIn(words, middle, top + span, dateWidth, merchantEnd);
-    recognized.push([date ?? '--/--', description, amount ?? ''].filter(Boolean).join(' ') + (detail ? '\n' + detail : ''));
+    const glyphLeft = Math.round(native.width * .82);
+    const glyphTop = Math.round(top / source.scaleY);
+    const glyphHeight = Math.min(native.height - glyphTop, Math.max(1, Math.round(span * .65 / source.scaleY)));
+    const glyphs = amountGlyphs(nativeContext.getImageData(glyphLeft, glyphTop, native.width - glyphLeft, glyphHeight));
+    recognized.push({ date, description, amount, observed: observations, detail, glyphs });
   }
-  if (recognized.length < bands.length * .7) return original.text;
+  native.width = 0;
+  if (recognized.length < bands.length * .7) return { text: original.text };
   const firstRule = rules[0].bottom;
   const heading = original.lines.filter(line => line.bbox.y0 < firstRule).map(line => line.text).join('\n');
   const totals = original.text.split('\n').filter(line =>
     /lancamentos\s+no\s+cartao|total (?:da|desta) fatura/i.test(line.normalize('NFD').replace(/\p{M}/gu, '')));
-  return [heading, ...recognized, ...totals].join('\n');
+  return { heading, rows: recognized, totals };
 }
 
-export async function readImageColumns(file, reader, report) {
+function columnText(column) {
+  return column.text ?? [column.heading, ...column.rows.map(row =>
+    [row.date ?? '--/--', row.description, row.amount ?? ''].filter(Boolean).join(' ') +
+      (row.detail ? '\n' + row.detail : '')), ...column.totals].join('\n');
+}
+
+export async function readImageColumns(file, reader, report, alternate) {
   if (typeof createImageBitmap !== 'function') return null;
   let bitmap;
   try {
@@ -228,17 +247,29 @@ export async function readImageColumns(file, reader, report) {
         try {
           texts.push(await readRuledColumn(canvas, rules, original, reader, {
             bitmap, left, scaleX: canvas.width / width, scaleY: canvas.height / bitmap.height,
-          }));
+          }, alternate));
         } catch {
-          texts.push(original.text);
+          texts.push({ text: original.text });
         }
       } finally {
         canvas.width = 0;
       }
     }
-    const headers = texts.filter(looksLikeStatement).length;
-    return headers >= Math.max(2, Math.ceil(ranges.length / 2)) && texts.every(text => /\d{1,2}\s*\/\s*\d{1,2}/.test(text))
-      ? texts.join('\n\n') : null;
+    const rendered = texts.map(columnText);
+    const headers = rendered.filter(looksLikeStatement).length;
+    if (headers < Math.max(2, Math.ceil(ranges.length / 2)) ||
+        !rendered.every(text => /\d{1,2}\s*\/\s*\d{1,2}/.test(text))) return null;
+    const total = printedCardTotal(rendered.join('\n'));
+    if (total !== null && texts.every(column => column.rows)) {
+      const rows = texts.flatMap(column => column.rows);
+      let reconciled = confirmUniqueRead(rows, total);
+      if (!reconciled) {
+        addGlyphCandidates(rows);
+        reconciled = confirmUniqueRead(rows, total);
+      }
+      if (reconciled) for (const [index, row] of rows.entries()) row.amount = (reconciled[index] / 100).toFixed(2).replace('.', ',');
+    }
+    return texts.map(columnText).join('\n\n');
   } finally {
     bitmap.close();
   }

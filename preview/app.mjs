@@ -390,13 +390,20 @@ function appendReview(row) {
   E('selectreview').hidden = false;
 }
 
+function statementAmounts() {
+  const detected = candidates.reduce((sum, row) => sum + Math.round(Number(row.amount.value) * 100), 0);
+  return {
+    detected,
+    difference: reviewedCardTotal === null ? 0 : Math.round(reviewedCardTotal * 100) - detected,
+    blank: candidates.filter(row => !row.amount.value).length,
+  };
+}
+
 function checkStatementTotal() {
   if (reviewedCardTotal == null) return;
-  const detected = candidates.reduce((sum, row) => sum + Math.round(Number(row.amount.value) * 100), 0);
-  const difference = Math.round(reviewedCardTotal * 100) - detected;
-  const blank = candidates.filter(row => !row.amount.value).length;
-  const result = difference ? 'Diferença de ' + money(Math.abs(difference) / 100) + ' para conferir.' :
-    blank ? 'Há lançamento sem valor para conferir.' : 'A soma dos valores coincide.';
+  const { detected, difference, blank } = statementAmounts();
+  const result = difference ? 'Diferença de ' + money(Math.abs(difference) / 100) + '.' :
+    blank ? 'Há lançamentos com valor em aberto.' : 'A soma dos valores coincide.';
   feedback('statementcheck', 'Total de lançamentos no documento ' + money(reviewedCardTotal) +
     ' · Soma lida ' + money(detected / 100) + '. ' + result, !!difference || !!blank);
 }
@@ -543,6 +550,17 @@ E('approve').onclick = async () => {
     saveFeedback(field ? 'Marque pelo menos uma despesa para salvar.' : 'Os lançamentos desta revisão já foram processados.', Boolean(field), field);
     return;
   }
+  if (reviewedCardTotal !== null) {
+    const { difference, blank } = statementAmounts();
+    if (difference || blank) {
+      saveFeedback('Importação bloqueada. A leitura ainda não fechou com o total impresso. Envie o PDF original ou uma imagem mais nítida para o Jarvis reanalisar.', true, E('file'));
+      return;
+    }
+    if (candidates.some(row => !row.date.value)) {
+      saveFeedback('Importação bloqueada. Ainda há datas que a imagem não permitiu confirmar. Envie o PDF original ou uma imagem mais nítida.', true, E('file'));
+      return;
+    }
+  }
   const details = invoiceDraft();
   if (details.field) {
     details.field.setAttribute('aria-invalid', 'true');
@@ -565,8 +583,9 @@ E('approve').onclick = async () => {
     firstPending ??= result.field;
     pending++;
   }
-  if (!transactions.length) {
-    saveFeedback(pending + (pending === 1 ? ' despesa marcada precisa de correção.' : ' despesas marcadas precisam de correção.'), true, firstPending);
+  if (pending) {
+    saveFeedback('Importação bloqueada. ' + pending + (pending === 1 ? ' despesa marcada ainda tem um campo em aberto.' :
+      ' despesas marcadas ainda têm campos em aberto.'), true, firstPending);
     return;
   }
 
@@ -606,12 +625,11 @@ E('approve').onclick = async () => {
     }
     const result = [saved + (saved === 1 ? ' despesa salva' : ' despesas salvas')];
     if (skipped) result.push(skipped + (skipped === 1 ? ' já registrada' : ' já registradas'));
-    if (pending) result.push(pending + (pending === 1 ? ' pendente de correção' : ' pendentes de correção'));
     if (!refreshed) result.push('Abra o histórico novamente para atualizar a tela');
-    saveFeedback(result.join(' · ') + '.', pending > 0 || !refreshed, firstPending);
+    saveFeedback(result.join(' · ') + '.', !refreshed);
   } catch (error) {
     const prefix = saved || skipped ? saved + ' despesas salvas · ' + skipped + ' já registradas. ' : '';
-    saveFeedback(prefix + 'Falha ao salvar. ' + error.message, true, firstPending);
+    saveFeedback(prefix + 'Falha ao salvar. ' + error.message, true);
   } finally {
     setImportBusy(false);
   }

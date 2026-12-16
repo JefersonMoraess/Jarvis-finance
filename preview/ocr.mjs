@@ -2,9 +2,9 @@ import { readImageColumns } from './column-image.mjs';
 
 const assets = new URL('./vendor/ocr/', import.meta.url);
 
-export async function createImageReader(onProgress) {
+export async function createImageReader(onProgress, language = 'por') {
   const { default: Tesseract } = await import(new URL('tesseract.esm.min.js', assets).href);
-  const worker = await Tesseract.createWorker('por', Tesseract.OEM.LSTM_ONLY, {
+  const worker = await Tesseract.createWorker(language, Tesseract.OEM.LSTM_ONLY, {
     workerPath: new URL('worker.min.js', assets).href,
     corePath: new URL('tesseract-core-lstm.wasm.js', assets).href,
     langPath: assets.href,
@@ -25,8 +25,9 @@ export async function createImageReader(onProgress) {
       const lines = (data.blocks ?? []).flatMap(block => block.paragraphs).flatMap(paragraph => paragraph.lines);
       return { text: data.text.trim(), lines };
     },
-    async readSingleNumber(source) {
-      const options = { tessedit_char_whitelist: '0123456789/.,-', tessedit_pageseg_mode: '7' };
+    async readSingleNumber(source, format = 'number', mode = '7') {
+      const chars = format === 'date' ? '0123456789/' : '0123456789/.,-';
+      const options = { tessedit_char_whitelist: chars, tessedit_pageseg_mode: mode };
       const { data } = await worker.recognize(source, options);
       return data.text.trim();
     },
@@ -37,18 +38,25 @@ export async function createImageReader(onProgress) {
 export async function readImageText(file, onProgress) {
   let column;
   let columns;
-  const reader = await createImageReader(percent => onProgress(percent, column, columns));
+  const report = percent => onProgress(percent, column, columns);
+  const reader = await createImageReader(report);
+  let numeric;
+  const alternate = async () => (numeric ??= await createImageReader(report, 'eng'));
   try {
     const text = await readImageColumns(file, reader, (index, total) => {
       column = index;
       columns = total;
       onProgress(0, column, columns);
-    });
+    }, alternate);
     if (text !== null) return text;
     column = undefined;
     columns = undefined;
     return await reader.read(file);
   } finally {
-    await reader.close();
+    try {
+      if (numeric) await numeric.close();
+    } finally {
+      await reader.close();
+    }
   }
 }

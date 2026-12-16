@@ -16,6 +16,7 @@ for (const path of [
   'tesseract.js-core/tesseract-core-lstm.wasm.js',
   'tesseract.js-core/LICENSE',
   '@tesseract.js-data/por/4.0.0_best_int/por.traineddata.gz',
+  '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
 ]) {
   await copyFile('node_modules/' + path, ocrDirectory + path.split('/').at(-1));
 }
