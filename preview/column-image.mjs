@@ -174,8 +174,12 @@ async function readRuledColumn(canvas, rules, original, reader, source) {
     let amount = cell && (cell === laneAmount || cell === bodyAmount) ? cell : null;
     if (!amount) {
       const alternative = standardAmount(await readNumberCell(source, reader, amountStart, canvas.width, top, bottom, false));
-      amount = alternative && [cell, laneAmount, bodyAmount].includes(alternative) ? alternative : null;
-      if (!amount && laneAmount && laneAmount === bodyAmount) amount = laneAmount;
+      const clipped = cell && alternative && cell !== alternative &&
+        (cell.endsWith(alternative) || alternative.endsWith(cell));
+      if (!clipped) {
+        amount = alternative && [cell, laneAmount, bodyAmount].includes(alternative) ? alternative : null;
+        if (!amount && laneAmount && laneAmount === bodyAmount) amount = laneAmount;
+      }
     }
     if (!date && !amount && !dateText && !rawAmount) continue;
     const detail = wordsIn(words, middle, top + span, dateWidth, merchantEnd);
