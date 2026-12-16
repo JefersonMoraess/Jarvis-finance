@@ -239,3 +239,11 @@ section h2 { letter-spacing: -.02em; font-size: 1.32rem; }
 .purchase-table td:last-child { font-weight: 700; }
 
 #statementcheck:empty { display: none; }
+
+.import-save {
+  padding: .5rem 0;
+  margin: .5rem 0;
+}
+#savestatus { margin: .25rem 0 .45rem; }
+#savestatus:empty { display: none; }
+#import [aria-invalid="true"] { border-color: #a51d26; outline: 2px solid #a51d2666; outline-offset: 1px; }

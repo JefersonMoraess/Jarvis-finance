@@ -41,7 +41,16 @@ E('back').onclick = () => {
   }
 };
 
-function list(id,a,fn){E(id).replaceChildren();for(let x of a){let p=document.createElement('p');p.textContent=fn(x);E(id).append(p)}if(!a.length)E(id).textContent='Nenhum registro.'}async function load(){let q='family_id=eq.'+f.id;[rows,cats]=await Promise.all([db('transactions','GET',undefined,q+'&order=happened_on.desc&limit=1000'),db('categories','GET',undefined,q)]);let c=E('category');c.replaceChildren(new Option('Outros',''));cats.forEach(x=>c.add(new Option(x.name,x.id)));let cards=await db('cards','GET',undefined,q),inv=await db('invoices','GET',undefined,q);let ic=E('importcard'),previous=ic.value;ic.replaceChildren(new Option('Selecione o cartão',''));cards.forEach(x=>{const option=new Option(x.name+' '+(x.last_four||''),x.id);option.dataset.lastFour=x.last_four||'';ic.add(option)});ic.value=previous;list('cardlist',cards,x=>x.name+' · '+(x.institution||'')+' · '+(x.last_four||'')+' · vence dia '+(x.due_day||'—'));list('invoices',inv,x=>x.period_month+' · '+(cards.find(c=>c.id===x.card_id)?.name||'Cartão')+' · Informado: '+money(x.stated_total||0)+' · Registrado: '+money(rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0))+' · Diferença: '+money(Number(x.stated_total||0)-rows.filter(t=>t.invoice_id===x.id).reduce((a,t)=>a+Number(t.amount),0)));render();await planning();renderInsights()}function render(){let a=rows.filter(x=>(x.period_month||x.happened_on).slice(0,7)===E('month').value),i=a.filter(x=>x.kind==='income').reduce((v,x)=>v+Number(x.amount),0),d=a.filter(x=>x.kind==='expense').reduce((v,x)=>v+Number(x.amount),0);E('balance').textContent=money(i-d);E('income').textContent=money(i);E('expense').textContent=money(d);list('history',a,x=>[x.happened_on,x.description,money(x.amount),paymentLabels[x.payment_method],x.installment_number&&x.installment_count?'Parcela '+x.installment_number+'/'+x.installment_count:null].filter(Boolean).join(' · '))}E('month').onchange=()=>{render();renderInsights()};E('login').onsubmit=async e=>{e.preventDefault();try{s=await req('/auth/v1/token?grant_type=password','POST',{email:E('email').value,password:E('pw').value});let a=await db('families','GET',undefined,'select=id,name&limit=2');if(a.length!==1)throw Error('Área familiar não configurada ou ambígua. Use a versão anterior para configurar o acesso.');f=a[0];await load();E('auth').hidden=true;E('app').hidden=false;E('pw').value='';status('');show('home');syncSheets();}catch{ s=null;status('Não foi possível entrar. Confira seu e-mail, sua senha e o acesso à família.', true);}};E('logout').onclick=async()=>{try{await req('/auth/v1/logout?scope=local','POST')}finally{location.replace('/')}};function form(id, save) {
+function list(id,a,fn){E(id).replaceChildren();for(let x of a){let p=document.createElement('p');p.textContent=fn(x);E(id).append(p)}if(!a.length)E(id).textContent='Nenhum registro.'}async function load(){let q='family_id=eq.'+f.id;[rows,cats]=await Promise.all([db('transactions','GET',undefined,q+'&order=happened_on.desc&limit=1000'),db('categories','GET',undefined,q)]);let c=E('category');c.replaceChildren(new Option('Outros',''));cats.forEach(x=>c.add(new Option(x.name,x.id)));let cards=await db('cards','GET',undefined,q),inv=await db('invoices','GET',undefined,q);let ic=E('importcard'),previous=ic.value;ic.replaceChildren(new Option('Selecione o cartão',''));cards.forEach(x=>{const option=new Option(x.name+' '+(x.last_four||''),x.id);option.dataset.lastFour=x.last_four||'';ic.add(option)});ic.value=previous;list('cardlist',cards,x=>x.name+' · '+(x.institution||'')+' · '+(x.last_four||'')+' · vence dia '+(x.due_day||'—'));list('invoices', inv, invoice => invoiceSummary(invoice, cards));render();await planning();renderInsights()}function render(){let a=rows.filter(x=>(x.period_month||x.happened_on).slice(0,7)===E('month').value),i=a.filter(x=>x.kind==='income').reduce((v,x)=>v+Number(x.amount),0),d=a.filter(x=>x.kind==='expense').reduce((v,x)=>v+Number(x.amount),0);E('balance').textContent=money(i-d);E('income').textContent=money(i);E('expense').textContent=money(d);list('history',a,x=>[x.happened_on,x.description,money(x.amount),paymentLabels[x.payment_method],x.installment_number&&x.installment_count?'Parcela '+x.installment_number+'/'+x.installment_count:null].filter(Boolean).join(' · '))}E('month').onchange=()=>{render();renderInsights()};E('login').onsubmit=async e=>{e.preventDefault();try{s=await req('/auth/v1/token?grant_type=password','POST',{email:E('email').value,password:E('pw').value});let a=await db('families','GET',undefined,'select=id,name&limit=2');if(a.length!==1)throw Error('Área familiar não configurada ou ambígua. Use a versão anterior para configurar o acesso.');f=a[0];await load();E('auth').hidden=true;E('app').hidden=false;E('pw').value='';status('');show('home');syncSheets();}catch{ s=null;status('Não foi possível entrar. Confira seu e-mail, sua senha e o acesso à família.', true);}};E('logout').onclick=async()=>{try{await req('/auth/v1/logout?scope=local','POST')}finally{location.replace('/')}};function invoiceSummary(invoice, cards) {
+  const card = cards.find(item => item.id === invoice.card_id)?.name || 'Cartão';
+  const recorded = rows.filter(transaction => transaction.invoice_id === invoice.id)
+    .reduce((total, transaction) => total + Number(transaction.amount), 0);
+  const amount = invoice.stated_total == null ? 'Total a informar' :
+    'Informado: ' + money(invoice.stated_total) + ' · Diferença: ' + money(Number(invoice.stated_total) - recorded);
+  return [invoice.period_month, card, 'Registrado: ' + money(recorded), amount].join(' · ');
+}
+
+function form(id, save) {
   const formElement = E(id);
   const buttons = [...formElement.querySelectorAll('button')];
   let saving = false;
@@ -95,6 +104,7 @@ let objectUrl;
 let candidates = [];
 let reviewedCardTotal = null;
 let importBusy = false;
+let firstReviewIssue = null;
 let documents = [];
 let activeDocument = -1;
 const invoiceFields = ['competence', 'importcard', 'invoicetotal', 'invoicedue'];
@@ -118,6 +128,8 @@ function resetReview() {
   E('approve').hidden = true;
   E('selectreview').hidden = true;
   feedback('reviewstatus', '');
+  saveFeedback('');
+  for (const id of ['importcard', 'competence', 'invoicetotal', 'invoicedue']) E(id).removeAttribute('aria-invalid');
 }
 
 function resetDocument() {
@@ -162,6 +174,8 @@ function rememberDocument() {
     message: reviewStatus.textContent,
     error: reviewStatus.classList.contains('feedback-error'),
     cardTotal: reviewedCardTotal,
+    saveMessage: E('savestatus').textContent,
+    saveError: E('savestatus').classList.contains('feedback-error'),
     rows: candidates.map(row => ({
       ...row.metadata,
       date: row.date.value, amount: row.amount.value, description: row.description.value,
@@ -196,6 +210,7 @@ function openDocument(index) {
     reviewedCardTotal = entry.view.cardTotal;
     checkStatementTotal();
     feedback('reviewstatus', entry.view.message, entry.view.error);
+    saveFeedback(entry.view.saveMessage ?? '', entry.view.saveError);
     return;
   }
   if (entry.text === undefined) return;
@@ -359,13 +374,17 @@ function appendReview(row) {
     hint.textContent = fieldsToCheck.join(' · ');
     box.append(hint);
   }
+  const issue = document.createElement('small');
+  issue.className = 'review-warning row-issue';
+  issue.hidden = true;
+  box.append(issue);
   if (row.saved) box.classList.add('reviewed');
   E('review').append(box);
   const metadata = {
     documentCategory: row.documentCategory, location: row.location, cardLastFour: row.cardLastFour,
     inferredYear: row.inferredYear, reviewDate: row.reviewDate,
   };
-  candidates.push({ box, check, date, amount, description, number, count, category, metadata, saved: Boolean(row.saved) });
+  candidates.push({ box, check, date, amount, description, number, count, category, metadata, issue, saved: Boolean(row.saved) });
   if (row.saved) for (const control of box.querySelectorAll('input, select')) control.disabled = true;
   E('approve').hidden = false;
   E('selectreview').hidden = false;
@@ -425,86 +444,174 @@ E('selectreview').onclick = () => {
   for (const row of available) row.check.checked = select;
 };
 
-function reviewedTransaction(row) {
+function saveFeedback(message, isError = false, field = null) {
+  firstReviewIssue = field;
+  feedback('savestatus', message, isError);
+  E('jumpreview').hidden = !field;
+}
+
+E('jumpreview').onclick = () => {
+  if (!firstReviewIssue) return;
+  firstReviewIssue.scrollIntoView({ block: 'center' });
+  firstReviewIssue.focus({ preventScroll: true });
+};
+
+function reviewedTransaction(row, chosenEnding) {
   const description = row.description.value.trim();
   const amount = Number(row.amount.value);
   const number = Number(row.number.value);
   const count = Number(row.count.value);
-  if (!description || !row.date.value || !row.date.validity.valid || !(amount > 0) || !row.amount.validity.valid) {
-    throw new Error('Confira a data, a descrição e o valor dos lançamentos selecionados.');
+  if (chosenEnding && row.metadata.cardLastFour && row.metadata.cardLastFour !== chosenEnding) {
+    return { field: row.check, message: 'Esta compra é do cartão final ' + row.metadata.cardLastFour + '.' };
   }
+  if (!row.date.value || !row.date.validity.valid) return { field: row.date, message: 'Informe a data da compra.' };
+  if (!description) return { field: row.description, message: 'Informe a descrição da compra.' };
+  if (!(amount > 0) || !row.amount.validity.valid) return { field: row.amount, message: 'Informe o valor da compra.' };
   if ((row.number.value || row.count.value) &&
       (!Number.isInteger(number) || !Number.isInteger(count) || number < 1 || count < 2 || number > count)) {
-    throw new Error('Confira a parcela atual e o total de parcelas. Para compras à vista, deixe os dois campos vazios.');
+    const field = count < 2 || !Number.isInteger(count) ? row.count : row.number;
+    return { field, message: 'Confira a parcela atual e o total. Para compra à vista, deixe os dois campos vazios.' };
   }
   return {
-    happened_on: row.date.value,
-    description,
-    amount,
-    category_id: row.category.value || null,
-    installment_number: number || null,
-    installment_count: count || null,
-    note: [row.metadata.documentCategory, row.metadata.location].filter(Boolean).join(' · ') || null,
+    transaction: {
+      happened_on: row.date.value,
+      description,
+      amount,
+      category_id: row.category.value || null,
+      installment_number: number || null,
+      installment_count: count || null,
+      note: [row.metadata.documentCategory, row.metadata.location].filter(Boolean).join(' · ') || null,
+    },
   };
+}
+
+function invoiceDraft() {
+  const card = E('importcard');
+  const month = E('competence');
+  const total = E('invoicetotal');
+  const due = E('invoicedue');
+  if (!card.value) return {
+    field: card,
+    message: card.options.length > 1 ? 'Selecione o cartão da fatura.' : 'Cadastre um cartão em Mais → Cartões e faturas e volte à importação.',
+  };
+  if (!month.value || !month.validity.valid) return { field: month, message: 'Informe a competência da fatura.' };
+  if (!total.validity.valid) return { field: total, message: 'Confira o total da fatura ou deixe esse campo em branco.' };
+  if (!due.validity.valid) return { field: due, message: 'Confira o vencimento da fatura.' };
+  return {
+    card: card.value,
+    lastFour: card.selectedOptions[0]?.dataset.lastFour,
+    period: month.value + '-01',
+    total: total.value === '' ? null : Number(total.value),
+    due: due.value || null,
+  };
+}
+
+async function resolveInvoice({ card, period, total, due }) {
+  const query = new URLSearchParams({ family_id: 'eq.' + f.id, card_id: 'eq.' + card, period_month: 'eq.' + period });
+  let [invoice] = await db('invoices', 'GET', undefined, query.toString());
+  if (!invoice) {
+    [invoice] = await db('invoices', 'POST', {
+      family_id: f.id, card_id: card, period_month: period, stated_total: total,
+      due_date: due, payment_status: 'open', source: 'manual review',
+    });
+    return invoice;
+  }
+
+  if (total !== null && invoice.stated_total == null) {
+    const blank = new URLSearchParams({ family_id: 'eq.' + f.id, id: 'eq.' + invoice.id, stated_total: 'is.null' });
+    await db('invoices', 'PATCH', { stated_total: total }, blank.toString());
+    [invoice] = await db('invoices', 'GET', undefined, query.toString());
+  }
+  if (total !== null && invoice?.stated_total != null && Number(invoice.stated_total) !== total) {
+    throw new Error('A fatura desse cartão e mês já tem outro total registrado. Confira o valor ou deixe esse campo em branco para usar o total que já está salvo.');
+  }
+  return invoice;
 }
 
 E('approve').onclick = async () => {
   if (importBusy) return;
+  saveFeedback('');
+  for (const id of ['importcard', 'competence', 'invoicetotal', 'invoicedue']) E(id).removeAttribute('aria-invalid');
+  for (const row of candidates) {
+    row.issue.hidden = true;
+    for (const control of row.box.querySelectorAll('[aria-invalid]')) control.removeAttribute('aria-invalid');
+  }
+
+  const selected = candidates.filter(row => !row.saved && row.check.checked);
+  if (!selected.length) {
+    const field = candidates.find(row => !row.saved)?.check;
+    saveFeedback(field ? 'Marque pelo menos uma despesa para salvar.' : 'Os lançamentos desta revisão já foram processados.', Boolean(field), field);
+    return;
+  }
+  const details = invoiceDraft();
+  if (details.field) {
+    details.field.setAttribute('aria-invalid', 'true');
+    saveFeedback(details.message, true, details.field);
+    return;
+  }
+
+  const transactions = [];
+  let firstPending = null;
+  let pending = 0;
+  for (const row of selected) {
+    const result = reviewedTransaction(row, details.lastFour);
+    if (result.transaction) {
+      transactions.push({ row, data: result.transaction });
+      continue;
+    }
+    result.field.setAttribute('aria-invalid', 'true');
+    row.issue.textContent = result.message;
+    row.issue.hidden = false;
+    firstPending ??= result.field;
+    pending++;
+  }
+  if (!transactions.length) {
+    saveFeedback(pending + (pending === 1 ? ' despesa marcada precisa de correção.' : ' despesas marcadas precisam de correção.'), true, firstPending);
+    return;
+  }
+
   setImportBusy(true);
+  saveFeedback('Preparando para salvar ' + transactions.length + ' despesas…');
   let saved = 0;
   let skipped = 0;
+  let refreshed = true;
   try {
-    const card = E('importcard').value;
-    const month = E('competence').value;
-    const total = E('invoicetotal').value;
-    const selected = candidates.filter(row => !row.saved && row.check.checked);
-    if (!card || !month || !total || !E('invoicetotal').validity.valid || !selected.length) {
-      throw new Error('Selecione o cartão, informe a competência e o total da fatura, e marque as despesas.');
-    }
-    const chosenEnding = E('importcard').selectedOptions[0]?.dataset.lastFour;
-    if (chosenEnding && selected.some(row => row.metadata.cardLastFour && row.metadata.cardLastFour !== chosenEnding)) {
-      throw new Error('Alguns lançamentos marcados pertencem a outro cartão. Confira o final do cartão de cada compra.');
-    }
-    const transactions = selected.map(reviewedTransaction);
-    const period = month + '-01';
-    const invoiceQuery = new URLSearchParams({ family_id: 'eq.' + f.id, card_id: 'eq.' + card, period_month: 'eq.' + period });
-    let [invoice] = await db('invoices', 'GET', undefined, invoiceQuery.toString());
-    if (invoice && Number(invoice.stated_total) !== Number(total)) {
-      throw new Error('Já existe fatura com um total diferente para esse cartão e mês.');
-    }
-    if (!invoice) {
-      [invoice] = await db('invoices', 'POST', {
-        family_id: f.id, card_id: card, period_month: period,
-        stated_total: Number(total), due_date: E('invoicedue').value || null,
-        payment_status: 'open', source: 'manual review',
-      });
-    }
+    const invoice = await resolveInvoice(details);
     if (!invoice?.id) throw new Error('Não foi possível identificar a fatura.');
-
     for (const [index, transaction] of transactions.entries()) {
+      saveFeedback('Processando ' + (index + 1) + ' de ' + transactions.length + ' despesas…');
+      const { row, data } = transaction;
       const duplicateQuery = new URLSearchParams({
         family_id: 'eq.' + f.id, invoice_id: 'eq.' + invoice.id,
-        happened_on: 'eq.' + transaction.happened_on, kind: 'eq.expense',
-        amount: 'eq.' + transaction.amount, description: 'eq.' + JSON.stringify(transaction.description),
+        happened_on: 'eq.' + data.happened_on, kind: 'eq.expense',
+        amount: 'eq.' + data.amount, description: 'eq.' + JSON.stringify(data.description),
       });
       const existing = await db('transactions', 'GET', undefined, duplicateQuery.toString());
       if (existing.length) skipped++;
       else {
         await db('transactions', 'POST', {
-          ...transaction, family_id: f.id, kind: 'expense', period_month: period,
-          card_id: card, invoice_id: invoice.id, payment_method: 'card', created_by: s.user.id,
+          ...data, family_id: f.id, kind: 'expense', period_month: details.period,
+          card_id: details.card, invoice_id: invoice.id, payment_method: 'card', created_by: s.user.id,
         });
         saved++;
       }
-      const candidate = selected[index];
-      candidate.saved = true;
-      candidate.check.checked = false;
-      candidate.box.classList.add('reviewed');
+      row.saved = true;
+      row.check.checked = false;
+      row.box.classList.add('reviewed');
     }
-    await load();
-    feedback('reviewstatus', saved + ' despesas salvas · ' + skipped + ' possíveis duplicidades ignoradas.');
+    try {
+      await load();
+    } catch {
+      refreshed = false;
+    }
+    const result = [saved + (saved === 1 ? ' despesa salva' : ' despesas salvas')];
+    if (skipped) result.push(skipped + (skipped === 1 ? ' já registrada' : ' já registradas'));
+    if (pending) result.push(pending + (pending === 1 ? ' pendente de correção' : ' pendentes de correção'));
+    if (!refreshed) result.push('Abra o histórico novamente para atualizar a tela');
+    saveFeedback(result.join(' · ') + '.', pending > 0 || !refreshed, firstPending);
   } catch (error) {
-    feedback('reviewstatus', saved ? saved + ' despesas salvas antes da falha. ' + error.message : error.message, true);
+    const prefix = saved || skipped ? saved + ' despesas salvas · ' + skipped + ' já registradas. ' : '';
+    saveFeedback(prefix + 'Falha ao salvar. ' + error.message, true, firstPending);
   } finally {
     setImportBusy(false);
   }

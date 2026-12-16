@@ -60,9 +60,10 @@
   <div class="review-fields import-fields">
     <label>Competência<input type="month" id="competence"></label>
     <label>Cartão da fatura<select id="importcard"></select></label>
-    <label>Total da fatura (R$)<input id="invoicetotal" type="number" min="0" step=".01"></label>
+    <label>Total da fatura (opcional)<input id="invoicetotal" type="number" min="0" step=".01" aria-describedby="invoice-total-help"></label>
     <label>Vencimento<input id="invoicedue" type="date"></label>
   </div>
+  <small id="invoice-total-help">Se a imagem mostra só as compras, você pode informar o total da fatura depois.</small>
   <details class="extracted-details">
     <summary>Ver ou corrigir texto extraído</summary>
     <textarea id="extracted" rows="7" aria-label="Texto extraído para conferência" placeholder="Cole o texto da fatura ou corrija a leitura"></textarea>
@@ -73,7 +74,13 @@
   <p id="statementcheck" role="status"></p>
   <div class="form-actions"><button type="button" id="addreview" class="secondary">Adicionar linha</button><button type="button" id="selectreview" class="secondary" hidden>Marcar ou desmarcar todos</button></div>
   <div id="review"></div>
-  <button type="button" id="approve" hidden>Salvar despesas selecionadas</button>
+  <div id="import-save" class="import-save">
+    <p id="savestatus" role="status" aria-atomic="true"></p>
+    <div class="form-actions">
+      <button type="button" id="approve" hidden>Salvar despesas selecionadas</button>
+      <button type="button" id="jumpreview" class="secondary" hidden>Revisar primeira pendência</button>
+    </div>
+  </div>
   <img id="preview" alt="Prévia do documento" hidden>
   <small>A leitura acontece no aparelho. Revise valores e parcelas antes de salvar.</small>
 </section>
