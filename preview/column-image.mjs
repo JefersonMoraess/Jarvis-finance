@@ -102,7 +102,7 @@ function standardAmount(value) {
   return /^(?:\d{1,3}(?:\.\d{3})+|\d+)[,.]\d{2}-?$/.test(compact) ? compact : null;
 }
 
-async function readNumberCell(source, reader, left, right, top, bottom) {
+async function readNumberCell(source, reader, left, right, top, bottom, binary = true) {
   const x = source.left + Math.floor(left / source.scaleX);
   const y = Math.ceil(top / source.scaleY);
   const width = Math.ceil(right / source.scaleX) - Math.floor(left / source.scaleX);
@@ -117,12 +117,14 @@ async function readNumberCell(source, reader, left, right, top, bottom) {
     context.fillRect(0, 0, field.width, field.height);
     context.imageSmoothingQuality = 'high';
     context.drawImage(source.bitmap, x, y, width, height, border, border, width * zoom, height * zoom);
-    const raster = context.getImageData(0, 0, field.width, field.height);
-    for (let offset = 0; offset < raster.data.length; offset += 4) {
-      const value = Math.max(raster.data[offset], raster.data[offset + 1], raster.data[offset + 2]) < 185 ? 0 : 255;
-      raster.data.fill(value, offset, offset + 3);
+    if (binary) {
+      const raster = context.getImageData(0, 0, field.width, field.height);
+      for (let offset = 0; offset < raster.data.length; offset += 4) {
+        const value = Math.max(raster.data[offset], raster.data[offset + 1], raster.data[offset + 2]) < 185 ? 0 : 255;
+        raster.data.fill(value, offset, offset + 3);
+      }
+      context.putImageData(raster, 0, 0);
     }
-    context.putImageData(raster, 0, 0);
     return await reader.readSingleNumber(field);
   } finally {
     field.width = 0;
@@ -165,10 +167,16 @@ async function readRuledColumn(canvas, rules, original, reader, source) {
     const bottom = top + span * .79;
     let date = standardDate(dateText) ?? standardDate(wordsIn(words, top, middle, 0, dateWidth));
     if (!date) date = standardDate(await readNumberCell(source, reader, 0, dateWidth, top, bottom));
+    if (!date) date = standardDate(await readNumberCell(source, reader, 0, dateWidth, top, bottom, false));
     const laneAmount = standardAmount(rawAmount);
     const bodyAmount = standardAmount(wordsIn(words, top, middle, merchantEnd, Infinity));
     const cell = standardAmount(await readNumberCell(source, reader, amountStart, canvas.width, top, bottom));
-    const amount = cell ?? (laneAmount && bodyAmount && laneAmount !== bodyAmount ? null : laneAmount ?? bodyAmount);
+    let amount = cell && (cell === laneAmount || cell === bodyAmount) ? cell : null;
+    if (!amount) {
+      const alternative = standardAmount(await readNumberCell(source, reader, amountStart, canvas.width, top, bottom, false));
+      amount = alternative && [cell, laneAmount, bodyAmount].includes(alternative) ? alternative : null;
+      if (!amount && laneAmount && laneAmount === bodyAmount) amount = laneAmount;
+    }
     if (!date && !amount && !dateText && !rawAmount) continue;
     const detail = wordsIn(words, middle, top + span, dateWidth, merchantEnd);
     recognized.push([date ?? '--/--', description, amount ?? ''].filter(Boolean).join(' ') + (detail ? '\n' + detail : ''));

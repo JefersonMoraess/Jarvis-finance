@@ -59,7 +59,7 @@ function estimatedDate(entry, hint, billingMonth) {
 }
 
 export function statementDraft(text, billingMonth) {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(billingMonth)) return { rows: [], total: null, cardEndings: [], statementLike: false };
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(billingMonth)) return { rows: [], total: null, cardEndings: [], cardTotal: null, statementLike: false };
   const result = [];
   const totals = new Set();
   const cards = new Set();
