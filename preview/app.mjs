@@ -4,6 +4,7 @@ import { readStatementPdf } from './documents.mjs';
 import { installmentHint, statementDraft } from './statement.mjs';
 import { paymentLabels, readReceipt } from './receipt.mjs';
 import { setupAnnualDashboard } from './annual.mjs';
+import { preferForecasts, setupPurchaseSimulator } from './purchase.mjs';
 
 const U='https://rcuscivxnvdjypxevtnm.supabase.co',K='sb_publishable_GtVROiHZK366GI7lVhziXw_jIYaf-5X',E=x=>document.getElementById(x),money=x=>Number(x).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),today=()=>{let d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};let s,f,rows=[],cats=[],liveForecasts=null;const status=(message,isError=false)=>feedback('status',message,isError);async function req(p,m='GET',b){let h={apikey:K};if(s)h.Authorization='Bearer '+s.access_token;if(b!==undefined)h['Content-Type']='application/json';if(m==='POST'&&p.startsWith('/rest'))h.Prefer='return=representation';let r=await fetch(U+p,{method:m,headers:h,body:b===undefined?undefined:JSON.stringify(b)}),t=await r.text(),d=t?JSON.parse(t):null;if(!r.ok)throw Error(d?.message||d?.msg||d?.error_description||r.status);return d}const db=(t,m='GET',b,q='')=>req('/rest/v1/jarvis_'+t+(q?'?'+q:''),m,b);const pageButtons = [...document.querySelectorAll('[data-page]')];
 const morePages = ['cards', 'plan', 'insights'];
@@ -25,6 +26,7 @@ function show(page, remember = true) {
   }
   E('backbar').hidden = previousPages.length === 0;
   if (page === 'annual') annualDashboard.show();
+  if (page === 'plan') purchaseSimulator.render();
 }
 
 for (const button of pageButtons) button.onclick = () => show(button.dataset.page);
@@ -220,21 +222,6 @@ E('clearimport').onclick = () => {
   E('file').value = '';
   E('file').onchange();
   E('file').focus();
-};
-
-for (const id of ['budget', 'price', 'parts']) {
-  E(id).oninput = () => {
-    const amount = Number(E('price').value) / Math.max(1, Math.floor(Number(E('parts').value) || 1));
-    E('simulation').textContent = 'Parcela: ' + money(amount) + ' · Restante: ' + money(Number(E('budget').value) - amount);
-  };
-}
-
-E('clearsimulation').onclick = () => {
-  E('budget').value = '';
-  E('price').value = '';
-  E('parts').value = E('parts').defaultValue;
-  E('simulation').textContent = '';
-  E('budget').focus();
 };
 
 function feedback(id, message, isError = false) {
@@ -570,12 +557,25 @@ async function syncSheets() {
   } finally {
     E('syncbutton').disabled = false;
     if (!E('annual').hidden) annualDashboard.renderProjection();
+    if (!E('plan').hidden) purchaseSimulator.render();
   }
 }
 E('syncbutton').onclick = syncSheets;
 
 let savedForecasts = null;
 let forecastError = '';
+
+const purchaseSimulator = setupPurchaseSimulator({
+  get: E,
+  feedback,
+  currentMonth: () => today().slice(0, 7),
+  getForecasts: () => ({
+    rows: preferForecasts(savedForecasts, liveForecasts),
+    label: liveForecasts?.length ? 'Saldo livre do planejamento familiar · Google Planilhas' :
+      savedForecasts?.length ? 'Saldo livre da última projeção gravada no app' : 'Sem saldos projetados disponíveis.',
+  }),
+});
+
 
 const annualDashboard = setupAnnualDashboard({
   get: E,

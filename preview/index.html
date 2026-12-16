@@ -76,8 +76,19 @@
   <img id="preview" alt="Prévia do documento" hidden>
   <small>A leitura acontece no aparelho. Revise valores e parcelas antes de salvar.</small>
 </section>
-<section id="plan" hidden><h2>Simulador de compras</h2><input id="budget" type="number" min="0" placeholder="Orçamento mensal disponível"><input id="price" type="number" min="0" placeholder="Preço total"><input id="parts" type="number" min="1" step="1" value="1"><p id="simulation" role="status"></p><button type="button" id="clearsimulation" class="secondary action-fit">Limpar campos</button><h2>Projeção de parcelas — 12 meses</h2><div id="projection"></div><h2>Planejamento familiar 2027</h2><button type="button" id="syncbutton">Atualizar do Google Planilhas</button><p id="syncstatus" role="status"></p><p id="forecastsummary"></p><div id="forecastlist"></div><small>A consulta ao Google Planilhas é somente leitura. Confira as movimentações das abas nas telas Início e Cartões.</small><small>Estimativa baseada nas parcelas cadastradas, não inclui despesas recorrentes nem receitas futuras.</small><h2>Metas financeiras</h2><div id="goallist"></div>
-<form id="goal"><input id="goalname" required placeholder="Nome da meta"><input id="target" type="number" min=".01" step=".01" required placeholder="Valor desejado"><input id="saved" type="number" min="0" step=".01" value="0" required placeholder="Valor reservado"><div class="form-actions"><button type="submit">Cadastrar meta</button><button type="reset" class="secondary">Limpar campos</button></div></form><small>Simulação sem juros, independente do saldo registrado.</small></section>
+<section id="plan" hidden><div class="purchase-card">
+  <h2>Simulador de compras</h2>
+  <div class="review-fields">
+    <label class="purchase-price">Preço total da compra (R$)<input id="price" type="number" min=".01" step=".01" inputmode="decimal" aria-describedby="purchase-price-hint"><small id="purchase-price-hint">Inclua juros no total, se houver.</small></label>
+    <label>Primeira cobrança<input id="purchasefirst" type="month"></label>
+    <label>Parcelas<input id="parts" type="number" min="1" max="360" step="1" value="1" inputmode="numeric"></label>
+  </div>
+  <p id="purchase-source" class="muted"></p>
+  <p id="simulation" role="status"></p>
+  <div id="purchase-results" class="annual-table-wrap"></div>
+  <button type="button" id="clearsimulation" class="secondary action-fit">Limpar campos</button>
+</div><h2>Projeção de parcelas — 12 meses</h2><div id="projection"></div><h2>Planejamento familiar 2027</h2><button type="button" id="syncbutton">Atualizar do Google Planilhas</button><p id="syncstatus" role="status"></p><p id="forecastsummary"></p><div id="forecastlist"></div><small>A consulta ao Google Planilhas é somente leitura. Confira as movimentações das abas nas telas Início e Cartões.</small><small>Estimativa baseada nas parcelas cadastradas, não inclui despesas recorrentes nem receitas futuras.</small><h2>Metas financeiras</h2><div id="goallist"></div>
+<form id="goal"><input id="goalname" required placeholder="Nome da meta"><input id="target" type="number" min=".01" step=".01" required placeholder="Valor desejado"><input id="saved" type="number" min="0" step=".01" value="0" required placeholder="Valor reservado"><div class="form-actions"><button type="submit">Cadastrar meta</button><button type="reset" class="secondary">Limpar campos</button></div></form></section>
 <section id="annual" hidden>
   <h2>Dashboard anual</h2>
   <div class="annual-controls">
